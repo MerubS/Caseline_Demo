@@ -17,12 +17,13 @@ def text_hash(text: str) -> str | None:
 
 
 def insert_pages(conn: Connection, batch_id: str, pages: list[PageText], first_n: int) -> list[str]:
-    """Stores a batch's pages as claim pages first_n, first_n+1, ... Re-inserting the same page is a no-op."""
+    """Stores pages of a batch PDF. A page's claim number is first_n + its 0-based PDF index, so pages can be
+    stored one at a time as they are read. Re-inserting the same page is a no-op."""
     claim_id = conn.execute("SELECT claim_id FROM batches WHERE id = %s", (batch_id,)).fetchone()["claim_id"]
     rows = []
-    for k, p in enumerate(pages):
-        n = first_n + k
-        rows.append((page_id(claim_id, n), batch_id, claim_id, n, k + 1, p.text, text_hash(p.text), p.source,
+    for p in pages:
+        n = first_n + p.index
+        rows.append((page_id(claim_id, n), batch_id, claim_id, n, p.index + 1, p.text, text_hash(p.text), p.source,
                      p.ocr_confidence, Jsonb([asdict(ln) for ln in p.lines]) if p.lines else None, p.failed_reason))
     with conn.cursor() as cur:
         cur.executemany(

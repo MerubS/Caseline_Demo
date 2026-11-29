@@ -7,12 +7,14 @@ from . import new_id
 
 
 def insert_document(conn: Connection, *, claim_id: str, batch_id: str, doc_type: str, author: str | None,
-                    doc_date: date | None, first_page: int, last_page: int, id: str | None = None) -> str:
+                    doc_date: date | None, first_page: int, last_page: int, id: str | None = None,
+                    author_facility: str | None = None, duplicate_of_document_id: str | None = None) -> str:
     did = id or new_id("doc")
     conn.execute(
-        """INSERT INTO documents (id, claim_id, batch_id, doc_type, author, doc_date, first_page, last_page)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-        (did, claim_id, batch_id, doc_type, author, doc_date, first_page, last_page))
+        """INSERT INTO documents (id, claim_id, batch_id, doc_type, author, author_facility, doc_date, first_page, last_page,
+                                  duplicate_of_document_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+        (did, claim_id, batch_id, doc_type, author, author_facility, doc_date, first_page, last_page, duplicate_of_document_id))
     return did
 
 
@@ -35,4 +37,5 @@ def list_documents(conn: Connection, claim_id: str) -> list[DocumentInfo]:
            FROM documents d WHERE d.claim_id = %s ORDER BY d.first_page""", (claim_id,)).fetchall()
     return [DocumentInfo(id=r["id"], batch_id=r["batch_id"], doc_type=r["doc_type"], date=r["doc_date"], author=r["author"],
                          first_page=r["first_page"], last_page=r["last_page"],
-                         duplicate_of=r["dup_doc"] if r["all_dup"] else None) for r in rows]
+                         duplicate_of=r["duplicate_of_document_id"] or (r["dup_doc"] if r["all_dup"] else None))
+            for r in rows]

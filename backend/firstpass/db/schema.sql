@@ -219,3 +219,17 @@ CREATE INDEX IF NOT EXISTS findings_run_status ON findings (run_id, status);
 CREATE INDEX IF NOT EXISTS agent_steps_run_seq ON agent_steps (run_id, seq);
 CREATE INDEX IF NOT EXISTS doc_refs_unmatched ON doc_refs (claim_id) WHERE matched_document_id IS NULL;
 CREATE INDEX IF NOT EXISTS findings_claim_batch ON findings (claim_id, batch_id);
+
+-- Ingest (ING-7, ING-8): current stage and per-batch statistics.
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS stage text;
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS stats jsonb;
+-- A run of rescanned duplicate pages is a document pointing at the original's document (ING-6).
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS duplicate_of_document_id text REFERENCES documents(id);
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS author_facility text;
+-- Why a quote did not verify, and the date of the record a summarized event summarizes.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS verify_reason text;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS summarized_date date;
+ALTER TABLE doc_refs ADD COLUMN IF NOT EXISTS verify_reason text;
+CREATE INDEX IF NOT EXISTS events_page ON events (page_id);
+CREATE INDEX IF NOT EXISTS doc_refs_page ON doc_refs (page_id);
+CREATE INDEX IF NOT EXISTS chunks_page ON chunks (page_id);

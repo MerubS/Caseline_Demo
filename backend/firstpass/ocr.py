@@ -202,8 +202,13 @@ def ocr_page(pdf_bytes: bytes, index: int, provider: OcrProvider | None, dpi: in
     return PageText(index, "\n".join(ln.text for ln in lines), "ocr", conf, lines)
 
 
-def extract_pages(pdf_bytes: bytes, provider: OcrProvider | None, max_workers: int | None = None) -> list[PageText]:
-    """Text for every page, in page order. Image-only pages go to OCR in parallel."""
+def extract_pages(pdf_bytes: bytes, provider: OcrProvider | None, max_workers: int | None = None,
+                  on_page: Callable[[PageText], None] | None = None) -> list[PageText]:
+    """Text for every page, in page order. Image-only pages go to OCR in parallel.
+
+    `on_page` is called once per page, in page order, on the calling thread, as soon as that page and every
+    page before it are ready (ingest stores pages and reports progress with it).
+    """
     texts = pdf.read_pages(pdf_bytes)
     out: list[PageText | None] = [None] * len(texts)
     todo = []
@@ -212,10 +217,20 @@ def extract_pages(pdf_bytes: bytes, provider: OcrProvider | None, max_workers: i
             todo.append(i)
         else:
             out[i] = PageText(i, t, "text_layer", None, [])
+    emitted = 0
+
+    def emit_ready() -> None:
+        nonlocal emitted
+        while on_page and emitted < len(out) and out[emitted] is not None:
+            on_page(out[emitted])
+            emitted += 1
+
+    emit_ready()
     if todo:
         with ThreadPoolExecutor(max_workers=max_workers or config.OCR_MAX_WORKERS) as pool:
             for page in pool.map(lambda i: ocr_page(pdf_bytes, i, provider), todo):
                 out[page.index] = page
+                emit_ready()
     return [p for p in out if p is not None]
 
 

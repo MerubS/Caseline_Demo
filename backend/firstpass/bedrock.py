@@ -66,6 +66,15 @@ def converse(model_id: str, system: str, messages: list[dict], tools: list[dict]
     )
 
 
+def embed(text: str, model_id: str | None = None) -> tuple[list[float], int]:
+    """Titan text embedding (RET-1): (vector, input tokens). Normalized, config.EMBED_DIMENSIONS long."""
+    model_id = model_id or config.EMBED_MODEL_ID
+    body = json.dumps({"inputText": text, "dimensions": config.EMBED_DIMENSIONS, "normalize": True})
+    res = client().invoke_model(modelId=model_id, body=body, contentType="application/json", accept="application/json")
+    data = json.loads(res["body"].read())
+    return data["embedding"], int(data.get("inputTextTokenCount", 0))
+
+
 # ---------- usage and cost ----------
 
 @dataclass

@@ -48,6 +48,13 @@ OCR_MAX_WORKERS = int(_num("OCR_MAX_WORKERS", 4))
 OCR_CACHE_DIR = os.environ.get("OCR_CACHE_DIR", str(Path(__file__).resolve().parents[1] / ".cache" / "ocr"))
 CHUNK_SIZE = int(_num("CHUNK_SIZE", 500))
 CHUNK_OVERLAP = int(_num("CHUNK_OVERLAP", 150))
+CLASSIFY_WORKERS = int(_num("CLASSIFY_WORKERS", 6))
+EXTRACT_WORKERS = int(_num("EXTRACT_WORKERS", 4))
+EMBED_WORKERS = int(_num("EMBED_WORKERS", 4))
+# Near-duplicate pages (ING-6): fuzz.ratio on normalized text at least this, lengths within this fraction of each
+# other, and the same dates in the same order (see ingest/dedupe.py for why).
+NEAR_DUP_MIN_SCORE = _num("NEAR_DUP_MIN_SCORE", 88)
+NEAR_DUP_MAX_LEN_DIFF = _num("NEAR_DUP_MAX_LEN_DIFF", 0.15)
 
 # Agent limits (AGT-6)
 AGENT_MAX_STEPS = int(_num("AGENT_MAX_STEPS", 25))
