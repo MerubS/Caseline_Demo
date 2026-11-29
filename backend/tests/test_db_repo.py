@@ -37,10 +37,10 @@ def make_claim(conn, cid: str | None = None) -> tuple[str, str, str]:
     return cid, b1, b2
 
 
-def page(text: str, source: str = "text_layer") -> PageText:
+def page(text: str, source: str = "text_layer", index: int = 0) -> PageText:
     if source == "ocr":
-        return PageText(0, text, "ocr", 0.9, [OcrLine(text, 0.9, (0.1, 0.1, 0.5, 0.02))])
-    return PageText(0, text, source, None, [])
+        return PageText(index, text, "ocr", 0.9, [OcrLine(text, 0.9, (0.1, 0.1, 0.5, 0.02))])
+    return PageText(index, text, source, None, [])
 
 
 TEXTS = ["Work status: temporarily totally disabled (TTD) until next visit.",
@@ -52,8 +52,8 @@ TEXTS = ["Work status: temporarily totally disabled (TTD) until next visit.",
 
 
 def with_pages(conn, cid, b1, b2):
-    pages.insert_pages(conn, b1, [page(t) for t in TEXTS[:3]], 1)
-    pages.insert_pages(conn, b2, [page(TEXTS[3]), page(TEXTS[4], "ocr"), page(TEXTS[5])], 4)
+    pages.insert_pages(conn, b1, [page(t, index=i) for i, t in enumerate(TEXTS[:3])], 1)
+    pages.insert_pages(conn, b2, [page(TEXTS[3], index=0), page(TEXTS[4], "ocr", 1), page(TEXTS[5], index=2)], 4)
 
 
 def vec(axis: int, other: int | None = None) -> list[float]:
@@ -132,7 +132,7 @@ def test_pages_store_ocr_fields_and_duplicates_map_to_the_earlier_page(conn):
     assert pages.find_duplicate(conn, cid, rows[5]["text_hash"], before_n=10)["n"] == 1  # never a duplicate itself
     assert pages.find_duplicate(conn, cid, None, before_n=10) is None
     # Re-inserting the same batch is a no-op (ING-8).
-    pages.insert_pages(conn, b2, [page("changed")] * 3, 4)
+    pages.insert_pages(conn, b2, [page("changed", index=i) for i in range(3)], 4)
     assert pages.get_page(conn, cid, 4).text == TEXTS[3]
 
 

@@ -3,7 +3,8 @@ from psycopg import Connection
 from ...schemas import Citation, MissingRecord, ResolvedBy
 from . import new_id, page_id
 
-REF_KEYS = ("id", "page", "ref_type", "ref_date", "ref_provider", "quote", "span_start", "span_end", "verified")
+REF_KEYS = ("id", "page", "ref_type", "ref_date", "ref_provider", "quote", "span_start", "span_end", "verified",
+            "verify_reason")
 
 
 def insert_refs(conn: Connection, claim_id: str, rows: list[dict]) -> list[str]:
@@ -18,9 +19,10 @@ def insert_refs(conn: Connection, claim_id: str, rows: list[dict]) -> list[str]:
                          "claim_id": claim_id, "page_id": page_id(claim_id, r["page"])})
     with conn.cursor() as cur:
         cur.executemany(
-            """INSERT INTO doc_refs (id, claim_id, page_id, ref_type, ref_date, ref_provider, quote, span_start, span_end, verified)
+            """INSERT INTO doc_refs (id, claim_id, page_id, ref_type, ref_date, ref_provider, quote, span_start, span_end,
+                                     verified, verify_reason)
                VALUES (%(id)s, %(claim_id)s, %(page_id)s, %(ref_type)s, %(ref_date)s, %(ref_provider)s, %(quote)s,
-                       %(span_start)s, %(span_end)s, %(verified)s)""", prepared)
+                       %(span_start)s, %(span_end)s, %(verified)s, %(verify_reason)s)""", prepared)
     return [r["id"] for r in prepared]
 
 

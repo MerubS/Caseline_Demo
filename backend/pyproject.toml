@@ -31,7 +31,7 @@ build-backend = "setuptools.build_meta"
 include = ["firstpass*"]
 
 [tool.setuptools.package-data]
-firstpass = ["db/schema.sql", "synthetic/fonts/*.ttf", "synthetic/fonts/*.txt"]
+firstpass = ["db/schema.sql", "prompts/*.md", "synthetic/fonts/*.ttf", "synthetic/fonts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

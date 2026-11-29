@@ -6,7 +6,7 @@ from . import new_id, page_id
 # Keys of an event row passed to insert_events. `page` is the claim-level page number.
 EVENT_KEYS = ("id", "page", "document_id", "service_date", "provider", "event_type", "body_part", "dx", "treatment",
               "work_status", "restrictions", "summary", "provenance", "original_event_id", "quote", "span_start",
-              "span_end", "verified")
+              "span_end", "verified", "verify_reason", "summarized_date")
 REQUIRED = ("page", "event_type", "summary", "quote")
 
 
@@ -25,10 +25,11 @@ def insert_events(conn: Connection, claim_id: str, rows: list[dict]) -> list[str
         cur.executemany(
             """INSERT INTO events (id, claim_id, page_id, document_id, service_date, provider, event_type, body_part, dx,
                                    treatment, work_status, restrictions, summary, provenance, original_event_id, quote,
-                                   span_start, span_end, verified)
+                                   span_start, span_end, verified, verify_reason, summarized_date)
                VALUES (%(id)s, %(claim_id)s, %(page_id)s, %(document_id)s, %(service_date)s, %(provider)s, %(event_type)s,
                        %(body_part)s, %(dx)s, %(treatment)s, %(work_status)s, %(restrictions)s, %(summary)s, %(provenance)s,
-                       %(original_event_id)s, %(quote)s, %(span_start)s, %(span_end)s, %(verified)s)""",
+                       %(original_event_id)s, %(quote)s, %(span_start)s, %(span_end)s, %(verified)s,
+                       %(verify_reason)s, %(summarized_date)s)""",
             [{**r, "claim_id": claim_id, "page_id": page_id(claim_id, r["page"])} for r in ordered])
     return [r["id"] for r in prepared]
 

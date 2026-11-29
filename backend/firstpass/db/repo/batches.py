@@ -1,6 +1,7 @@
 from datetime import date
 
 from psycopg import Connection
+from psycopg.types.json import Jsonb
 
 from ...schemas import Batch
 from . import new_id
@@ -51,6 +52,25 @@ def set_batch_status(conn: Connection, batch_id: str, status: str, pages_total: 
         raise ValueError(f"unknown batch status {status!r}")
     conn.execute("UPDATE batches SET status = %s, pages_total = coalesce(%s, pages_total) WHERE id = %s",
                  (status, pages_total, batch_id))
+
+
+def set_stage(conn: Connection, batch_id: str, stage: str | None) -> None:
+    """The ingest stage the UI shows while a batch is processing (ING-7)."""
+    conn.execute("UPDATE batches SET stage = %s WHERE id = %s", (stage, batch_id))
+
+
+def set_page_range(conn: Connection, batch_id: str, first_page: int, last_page: int) -> None:
+    conn.execute("UPDATE batches SET first_page = %s, last_page = %s, pages_total = %s WHERE id = %s",
+                 (first_page, last_page, last_page - first_page + 1, batch_id))
+
+
+def set_stats(conn: Connection, batch_id: str, stats: dict) -> None:
+    conn.execute("UPDATE batches SET stats = %s WHERE id = %s", (Jsonb(stats), batch_id))
+
+
+def get_batch_row(conn: Connection, batch_id: str) -> dict | None:
+    """The raw row, including stage, stats and pdf_key (internal use)."""
+    return conn.execute("SELECT * FROM batches WHERE id = %s", (batch_id,)).fetchone()
 
 
 def bump_progress(conn: Connection, batch_id: str, done: int = 1, failed: int = 0) -> dict:
