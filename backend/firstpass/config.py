@@ -1,4 +1,5 @@
 """Settings from environment variables. Model choice is configuration, not code (MOD-1)."""
+import json
 import os
 from pathlib import Path
 
@@ -17,7 +18,17 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://firstpass:firstpass@
 # Small model: page classification (runs on every page). Frontier model: extraction and agent reasoning.
 SMALL_MODEL_ID = os.environ.get("SMALL_MODEL_ID", "us.openai.gpt-5.6-terra")
 FRONTIER_MODEL_ID = os.environ.get("FRONTIER_MODEL_ID", "us.openai.gpt-5.6-sol")
-EMBED_MODEL_ID = os.environ.get("EMBED_MODEL_ID", "amazon.titan-embed-text-v2:0")
+CLASSIFY_MODEL_ID = os.environ.get("CLASSIFY_MODEL_ID", SMALL_MODEL_ID)
+EXTRACT_MODEL_ID = os.environ.get("EXTRACT_MODEL_ID", FRONTIER_MODEL_ID)
+
+# Dollars per 1,000 (input, output) tokens, by model id. Fill in from the Bedrock price list; a model
+# without a price costs 0 and logs a warning once. Override with MODEL_PRICES='{"id": [in, out]}'.
+MODEL_PRICES: dict[str, tuple[float, float]] = {
+    SMALL_MODEL_ID: (0.0, 0.0),
+    FRONTIER_MODEL_ID: (0.0, 0.0),
+    **{k: tuple(v) for k, v in json.loads(os.environ.get("MODEL_PRICES", "{}")).items()},
+}
+EMBED_MODEL_ID =os.environ.get("EMBED_MODEL_ID", "amazon.titan-embed-text-v2:0")
 EMBED_DIMENSIONS = int(_num("EMBED_DIMENSIONS", 1024))
 
 # Citation verification (CIT-2): fuzzy score out of 100 needed to accept a quote, and the
