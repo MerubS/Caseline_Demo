@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/* Design tokens. Light theme only. Utilities: bg-canvas, text-muted, border-line, etc. */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+
+  --color-canvas: #F6F7F9;
+  --color-surface: #FFFFFF;
+  --color-subtle: #F1F3F6;
+  --color-line: #E3E6EB;
+  --color-line-strong: #C9CED6;
+  --color-ink: #111827;
+  --color-secondary: #4B5563;
+  --color-muted: #6B7280;
+  --color-accent: #1240E0;
+  --color-accent-tint: #E8EEFF;
+  --color-ok: #0F7B4F;
+  --color-ok-tint: #E7F6EE;
+  --color-warn: #9A5B00;
+  --color-warn-tint: #FFF4DB;
+  --color-bad: #B42318;
+  --color-bad-tint: #FDECEA;
+  --color-highlight: rgba(18, 64, 224, 0.18);
+
+  /* Four type sizes only */
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-section: 16px;
+  --text-section--line-height: 24px;
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+
+  --breakpoint-wide: 1100px;
+}
+
+:root { color-scheme: light; }
+
+html, body { background: var(--color-canvas); color: var(--color-ink); }
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Visible focus ring in the accent color for every focusable element. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Passage highlight: tint plus a 2px accent marker on the left. */
+mark.cite-hl, .cite-hl {
+  background: var(--color-highlight);
+  color: inherit;
+  box-shadow: inset 2px 0 0 var(--color-accent);
+  border-radius: 1px;
+}
+/* On the PDF text layer the glyphs are drawn by the canvas; keep the text itself transparent. */
+.textLayer mark.cite-hl { color: transparent; padding: 0; }
+
+@keyframes pulse-bg { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.skeleton { background: var(--color-subtle); border-radius: 4px; animation: pulse-bg 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
