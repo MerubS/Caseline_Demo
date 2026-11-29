@@ -183,3 +183,39 @@ CREATE TABLE IF NOT EXISTS eval_cases (
   expected    jsonb NOT NULL,
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- ---------------------------------------------------------------------------------------------
+-- Columns and indexes added after the first schema. ADD COLUMN IF NOT EXISTS keeps this file safe to
+-- run on a database created by an earlier version, and safe to run twice.
+
+-- What the reviewer UI shows in the claim header (frontend Claim type).
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS title text;
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS claimant text;
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS claim_number text;
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS adj_number text;
+ALTER TABLE claims ADD COLUMN IF NOT EXISTS body_parts text[] NOT NULL DEFAULT '{}';
+
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS received date;
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS pdf_key text;      -- where the batch PDF is stored
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS first_page int;    -- claim-level page range
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS last_page int;
+
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS page_in_batch int;
+
+-- The batch whose run first raised the finding, and the batch whose records resolved it (what changed).
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS batch_id text REFERENCES batches(id);
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS resolved_batch_id text REFERENCES batches(id);
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+
+-- First page of the matched document ("Arrived in Batch 2, p. 34"), and the quote's verification.
+ALTER TABLE doc_refs ADD COLUMN IF NOT EXISTS matched_page int;
+ALTER TABLE doc_refs ADD COLUMN IF NOT EXISTS span_start int;
+ALTER TABLE doc_refs ADD COLUMN IF NOT EXISTS span_end int;
+ALTER TABLE doc_refs ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT false;
+
+-- Hot paths
+CREATE INDEX IF NOT EXISTS events_claim_provenance_date ON events (claim_id, provenance, service_date);
+CREATE INDEX IF NOT EXISTS findings_run_status ON findings (run_id, status);
+CREATE INDEX IF NOT EXISTS agent_steps_run_seq ON agent_steps (run_id, seq);
+CREATE INDEX IF NOT EXISTS doc_refs_unmatched ON doc_refs (claim_id) WHERE matched_document_id IS NULL;
+CREATE INDEX IF NOT EXISTS findings_claim_batch ON findings (claim_id, batch_id);
