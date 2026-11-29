@@ -42,8 +42,38 @@ Low back injury of a warehouse order selector, 42 pages in two batches.
 - The therapy note's "returned to modified duty" is the patient's report, not a medical work status (provenance `reported`).
 - 12 of 42 pages (29%) are scanned, faxed or handwritten (OCR path, ING-4).
 
+## How pages are rendered
+
+`firstpass.synthetic.render` turns `case_facts.yaml` into `rendered/b1.pdf`, `rendered/b2.pdf` and `rendered/manifest.json`. The manifest lists every page with its claim-level number, batch, page in batch, document, look and the quotes placed on it.
+
+- **Page order.** Pages follow `CaseFacts.page_map()`, the same numbering as the answer key: batch by batch, document by document. Batch 2 starts at page 24.
+- **Templates.** Each document type has one template in `backend/firstpass/synthetic/templates.py`. Pages share a frame: facility, city, patient, DOB and claim number at the top, and `SYNTHETIC — NOT REAL PATIENT DATA` with `Page x of n` at the bottom. A template draws only:
+  - quotes, on their declared page;
+  - the document's `fields`;
+  - event details (diagnosis, treatment, restrictions, work status) on the event's page;
+  - form labels and boilerplate that state no clinical fact.
+- **Quote checks.** The renderer checks that every quote is on its declared page and on no other page of its document. If a quote does not fit, it stops with an error and does not move the quote.
+- **Looks** (`render` in the case facts):
+  - `typed`: vector text with a real text layer.
+  - `scanned`: 150 DPI image, slight skew, noise, blur and an edge shadow.
+  - `fax`: 100 DPI black and white, streaks, and a fax header built from the document.
+  - `handwritten`: a printed form with entries in Caveat (OFL, bundled in `backend/firstpass/synthetic/fonts/`), then scanned.
+
+  Scanned, faxed and handwritten pages are images only, with no text layer, so ingest sends them to OCR.
+- **Duplicates.** A duplicate re-renders its original's pages with identical text, scanned, plus a `PRODUCED BY CUSTODIAN <date>` stamp in the bottom margin. The date comes from the same author's custodian declaration in that batch.
+- **Determinism.** The same facts and seed give byte-identical PDFs: fixed PDF metadata and one seeded random generator per page.
+
 ## Commands
 
 ```bash
 make data          # validate every case and regenerate answer keys
+make render        # render every case to data/cases/<case>/rendered/ (git-ignored)
 ```
+
+On Windows, without `make`, run this from `backend/`:
+
+```bash
+python -m firstpass.synthetic.render ../data/cases/file_a/case_facts.yaml   # --seed 7 by default, --out DIR
+```
+
+`npm run dev` in `frontend/` copies the rendered PDFs into the viewer.

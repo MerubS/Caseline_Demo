@@ -1,7 +1,7 @@
 DB_URL ?= postgresql://firstpass:firstpass@localhost:5433/firstpass
 PY ?= python3
 
-.PHONY: install db-up db-down db-schema test test-db lint data api
+.PHONY: install db-up db-down db-schema test test-db lint data render api
 
 install:            ## Install the backend with dev tools
 	cd backend && $(PY) -m pip install -e ".[dev]"
@@ -26,6 +26,9 @@ lint:
 
 data:               ## Validate case facts and regenerate answer keys
 	cd backend && for f in ../data/cases/*/case_facts.yaml; do $(PY) -m firstpass.synthetic.casefacts $$f --write || exit 1; done
+
+render:             ## Render case PDFs to data/cases/<case>/rendered/ (git-ignored)
+	cd backend && for f in ../data/cases/*/case_facts.yaml; do $(PY) -m firstpass.synthetic.render $$f || exit 1; done
 
 api:                ## Run the API locally on :8000
 	cd backend && DATABASE_URL=$(DB_URL) uvicorn firstpass.main:app --reload --port 8000
