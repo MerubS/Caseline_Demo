@@ -1,0 +1,18 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: firstpass
+      POSTGRES_PASSWORD: firstpass
+      POSTGRES_DB: firstpass
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U firstpass"]
+      interval: 2s
+      retries: 20
+
+volumes:
+  pgdata:

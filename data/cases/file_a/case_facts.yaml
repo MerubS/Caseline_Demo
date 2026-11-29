@@ -1,0 +1,566 @@
+# File A: synthetic California workers' compensation claim (lumbar spine).
+# SYNTHETIC — NOT REAL PATIENT DATA. All people, companies, numbers and addresses are fictional.
+#
+# This file is the single source of truth. The renderer (Sunday) turns it into PDFs, and the answer
+# key is derived from it, so the key is correct by construction (DATA-6). Rules for the renderer:
+#   - each document renders to exactly `pages` pages, in the order listed, batch by batch;
+#   - every `quote` (events, references, phrases) appears verbatim on its `page` of the document;
+#   - `render` sets the look: typed | scanned | fax | handwritten.
+
+case:
+  id: file_a
+  title: Ortega v. Harbor Crest Distribution
+  claimant: {name: Daniel R. Ortega, dob: 1988-04-17, occupation: Order selector, hire_date: 2021-08-02}
+  employer: {name: "Harbor Crest Distribution, LLC", address: "8800 Juniper Ridge Rd, Fontana, CA 92335", supervisor: Mark Delgado}
+  insurer: Golden Mesa Casualty Company
+  claims_administrator: Sierra Claims Services
+  claim_number: GMC-26-004817
+  adj_number: ADJ99000417
+  date_of_injury: 2026-02-09
+  body_parts: [lumbar spine]
+
+providers:
+  - {id: westgate, name: "Priya Raman, MD", specialty: Occupational medicine, facility: Westgate Occupational Medical Group, city: "Ontario, CA", role: primary treating physician}
+  - {id: larkspur, name: "Jordan Ellis, DPT", specialty: Physical therapy, facility: Larkspur Physical Therapy, city: "Rancho Cucamonga, CA"}
+  - {id: cedar_point, name: "Henry Cho, MD", specialty: Radiology, facility: Cedar Point Imaging, city: "Ontario, CA"}
+  - {id: juniper_fm, name: "Kevin Park, MD", specialty: Family medicine, facility: Juniper Family Medicine, city: "Fontana, CA"}
+  - {id: whitfield, name: "Susan Whitfield, MD", specialty: Orthopaedic surgery, facility: Panel Qualified Medical Evaluator, city: "Riverside, CA"}
+  - {id: sierra_ur, name: "Lena Ortiz, MD", specialty: Utilization review, facility: Sierra Claims Services, city: "Sacramento, CA"}
+  - {id: summit_pain, name: "Alan Brooks, MD", specialty: Pain management, facility: Summit Spine and Pain, city: "Upland, CA"}
+
+# Non-provider authors: claimant, employer, claims_admin
+batches:
+  - {id: b1, label: Initial claim file from the claims administrator, received: 2026-06-24}
+  - {id: b2, label: Subpoenaed records and QME report, received: 2026-08-04}
+
+documents:
+  # ---------------- Batch 1: initial claim file (23 pages) ----------------
+  - id: d01
+    batch: b1
+    type: dwc1
+    title: "Workers' Compensation Claim Form (DWC 1)"
+    date: 2026-02-11
+    author: claimant
+    pages: 1
+    render: scanned
+    fields: {date_of_injury: 02/09/2026, time_of_injury: "3:40 PM", body_part: Low back, employer_notified: 02/09/2026}
+    events:
+      - {id: e01, page: 1, date: 2026-02-09, type: injury, provenance: reported, body_part: lumbar spine,
+         summary: "Claimant's account: lifting injury to low back",
+         quote: "Lifting a case of bottled water from the bottom of a pallet, felt a sharp pain in my lower back going down my left leg."}
+
+  - id: d02
+    batch: b1
+    type: employer_report
+    title: "Employer's Report of Occupational Injury or Illness (Form 5020)"
+    date: 2026-02-12
+    author: employer
+    pages: 1
+    render: typed
+    fields: {last_day_worked: 02/09/2026, returned_to_work: "02/11/2026, modified duty", witnesses: None}
+    events:
+      - {id: e02, page: 1, date: 2026-02-09, type: injury, provenance: reported, body_part: lumbar spine,
+         summary: "Employer's account: back pain at end of shift, twisting off pallet jack, not witnessed",
+         quote: "Employee reported back pain at end of shift. No incident was witnessed. Employee stated he twisted his back stepping off the pallet jack."}
+
+  - id: d03
+    batch: b1
+    type: doctor_first_report
+    title: "Doctor's First Report of Occupational Injury or Illness (Form 5021)"
+    date: 2026-02-10
+    author: westgate
+    pages: 2
+    render: fax
+    events:
+      - {id: e04, page: 1, date: 2026-02-09, type: injury, provenance: reported, body_part: lumbar spine,
+         summary: "Account given to first doctor: slip and fall while carrying a box",
+         quote: "Patient states he slipped on a wet floor in aisle 14 and fell onto his buttocks while carrying a box."}
+      - {id: e03, page: 1, date: 2026-02-10, type: visit, provenance: direct, provider: westgate, body_part: lumbar spine,
+         diagnosis: "Lumbar strain (S39.012A)", treatment: "Naproxen 500 mg, ice and heat, home exercises",
+         summary: "Initial occupational medicine visit: lumbar strain",
+         quote: "Diagnosis: lumbar strain, initial encounter (S39.012A)."}
+      - {id: e05, page: 2, date: 2026-02-10, type: work_status, provenance: direct, provider: westgate,
+         work_status: modified_duty, restrictions: "No lifting over 15 lbs; no repetitive bending",
+         summary: "Modified duty, no lifting over 15 lbs",
+         quote: "Modified duty: no lifting over 15 lbs, no repetitive bending, through 02/24/2026."}
+    references:
+      - {id: r01, page: 1, ref_type: imaging_report, ref_date: 2026-02-10, ref_provider: cedar_point, resolves_to: null,
+         quote: "Lumbar X-rays obtained today at Cedar Point Imaging, read as no acute fracture."}
+
+  - id: d04
+    batch: b1
+    type: pr2
+    title: "Primary Treating Physician's Progress Report (PR-2)"
+    date: 2026-02-24
+    author: westgate
+    pages: 2
+    render: typed
+    events:
+      - {id: e07, page: 1, date: 2026-02-24, type: visit, provenance: direct, provider: westgate, body_part: lumbar spine,
+         diagnosis: "Lumbar strain; rule out lumbar radiculopathy", treatment: "MRI and physical therapy requested",
+         summary: "Follow-up: pain radiating to left leg; MRI and therapy requested",
+         quote: "Low back pain 6/10 radiating to the left buttock and posterior thigh."}
+      - {id: e08, page: 2, date: 2026-02-24, type: work_status, provenance: direct, provider: westgate,
+         work_status: modified_duty, restrictions: "No lifting over 15 lbs; no repetitive bending",
+         summary: "Modified duty continues",
+         quote: "Work status: modified duty, no lifting over 15 lbs, no repetitive bending."}
+    phrases:
+      - {page: 2, text: "Requesting MRI of the lumbar spine without contrast and physical therapy 2 times per week for 6 weeks."}
+
+  - id: d05
+    batch: b1
+    type: rfa
+    title: "Request for Authorization (DWC Form RFA)"
+    date: 2026-02-24
+    author: westgate
+    pages: 1
+    render: typed
+    events:
+      - {id: e10, page: 1, date: 2026-02-24, type: treatment_request, provenance: direct, provider: westgate,
+         treatment: "MRI lumbar spine without contrast; physical therapy 12 visits",
+         summary: "Authorization requested: lumbar MRI and physical therapy",
+         quote: "MRI lumbar spine without contrast (CPT 72148)"}
+
+  - id: d06
+    batch: b1
+    type: ur_decision
+    title: "Utilization Review Determination"
+    date: 2026-03-02
+    author: sierra_ur
+    pages: 1
+    render: typed
+    events:
+      - {id: e11, page: 1, date: 2026-03-02, type: ur_decision, provenance: direct, provider: sierra_ur,
+         treatment: "MRI lumbar spine approved",
+         summary: "UR approved the lumbar MRI",
+         quote: "Decision: CERTIFIED. MRI lumbar spine without contrast is medically necessary."}
+    references:
+      - {id: r02, page: 1, ref_type: rfa, ref_date: 2026-02-24, ref_provider: westgate, resolves_to: d05,
+         quote: "Request for Authorization dated 02/24/2026 from Priya Raman, MD"}
+
+  - id: d07
+    batch: b1
+    type: pt_note
+    title: "Physical Therapy Initial Evaluation"
+    date: 2026-03-03
+    author: larkspur
+    pages: 2
+    render: typed
+    events:
+      - {id: e12, page: 1, date: 2026-03-03, type: therapy, provenance: direct, provider: larkspur, body_part: lumbar spine,
+         summary: "Physical therapy initial evaluation",
+         quote: "Physical therapy initial evaluation: lumbar strain with left-sided radicular symptoms."}
+
+  - id: d08
+    batch: b1
+    type: pt_note
+    title: "Physical Therapy Daily Note"
+    date: 2026-03-10
+    author: larkspur
+    pages: 1
+    render: handwritten
+    events:
+      - {id: e13, page: 1, date: 2026-03-10, type: therapy, provenance: direct, provider: larkspur, body_part: lumbar spine,
+         summary: "Physical therapy visit 3",
+         quote: "Visit 3. Pain 5/10. Tolerated core stabilization exercises."}
+
+  - id: d09
+    batch: b1
+    type: pt_note
+    title: "Physical Therapy Daily Note"
+    date: 2026-03-17
+    author: larkspur
+    pages: 1
+    render: handwritten
+    events:
+      - {id: e14, page: 1, date: 2026-03-17, type: therapy, provenance: direct, provider: larkspur, body_part: lumbar spine,
+         summary: "Physical therapy visit 5: symptoms worse after work shift",
+         quote: "Visit 5. Pain 6/10, increased radicular symptoms after work shift."}
+
+  - id: d10
+    batch: b1
+    type: pr2
+    title: "Primary Treating Physician's Progress Report (PR-2)"
+    date: 2026-03-18
+    author: westgate
+    pages: 2
+    render: typed
+    events:
+      - {id: e15, page: 1, date: 2026-03-18, type: visit, provenance: direct, provider: westgate, body_part: lumbar spine,
+         diagnosis: "Lumbar disc protrusion L4-5 with left L5 radiculopathy (M51.16)",
+         treatment: "Referral to pain management; epidural injection requested",
+         summary: "Worsening leg numbness; diagnosis updated to L4-5 disc protrusion",
+         quote: "Worsening left leg numbness since last visit."}
+      - {id: e16, page: 2, date: 2026-03-18, type: work_status, provenance: direct, provider: westgate,
+         work_status: modified_duty, restrictions: "No lifting over 10 lbs; no bending or stooping",
+         summary: "Modified duty, tighter restrictions (10 lbs)",
+         quote: "Work status: modified duty, no lifting over 10 lbs, no bending or stooping."}
+    references:
+      - {id: r03, page: 1, ref_type: imaging_report, ref_date: 2026-03-14, ref_provider: cedar_point, resolves_to: d25,
+         quote: "MRI of the lumbar spine dated 03/14/2026 from Cedar Point Imaging reviewed: L4-5 disc protrusion contacting the left L5 nerve root."}
+
+  - id: d11
+    batch: b1
+    type: rfa
+    title: "Request for Authorization (DWC Form RFA)"
+    date: 2026-03-18
+    author: westgate
+    pages: 1
+    render: typed
+    events:
+      - {id: e18, page: 1, date: 2026-03-18, type: treatment_request, provenance: direct, provider: westgate,
+         treatment: "Pain management consultation; left L4-5 transforaminal epidural steroid injection",
+         summary: "Authorization requested: pain management consult and epidural injection",
+         quote: "Pain management consultation with Alan Brooks, MD and left L4-5 transforaminal epidural steroid injection."}
+
+  - id: d12
+    batch: b1
+    type: pr2
+    title: "Primary Treating Physician's Progress Report (PR-2)"
+    date: 2026-04-02
+    author: westgate
+    pages: 2
+    render: typed
+    events:
+      - {id: e19, page: 1, date: 2026-04-02, type: visit, provenance: direct, provider: westgate, body_part: lumbar spine,
+         summary: "Pain worse with prolonged standing; taken off work",
+         quote: "Patient reports increased pain with prolonged standing at work."}
+      - {id: e20, page: 2, date: 2026-04-02, type: work_status, provenance: direct, provider: westgate,
+         work_status: ttd, summary: "Temporarily totally disabled",
+         quote: "Work status: temporarily totally disabled (TTD) until next visit."}
+    phrases:
+      - {page: 1, text: "No new injury reported."}
+
+  - id: d13
+    batch: b1
+    type: pt_note
+    title: "Physical Therapy Daily Note"
+    date: 2026-04-07
+    author: larkspur
+    pages: 1
+    render: handwritten
+    events:
+      - {id: e21, page: 1, date: 2026-04-07, type: therapy, provenance: direct, provider: larkspur, body_part: lumbar spine,
+         summary: "Physical therapy visit 9",
+         quote: "Visit 9. Pain 5/10."}
+      - {id: e22, page: 1, date: 2026-04-07, type: work_status, provenance: reported, provider: larkspur,
+         work_status: modified_duty, summary: "Patient tells therapist he is back on modified duty",
+         quote: "Patient reports he returned to modified duty at work this week, light picking only."}
+
+  - id: d14
+    batch: b1
+    type: pr2
+    title: "Primary Treating Physician's Progress Report (PR-2)"
+    date: 2026-06-19
+    author: westgate
+    pages: 2
+    render: typed
+    events:
+      - {id: e23, page: 1, date: 2026-06-19, type: visit, provenance: direct, provider: westgate, body_part: lumbar spine,
+         summary: "Return visit after 11 weeks; pain management still not authorized",
+         quote: "Patient was last seen in this office on 04/02/2026."}
+      - {id: e24, page: 2, date: 2026-06-19, type: work_status, provenance: direct, provider: westgate,
+         work_status: ttd, summary: "Remains temporarily totally disabled",
+         quote: "Work status: remains temporarily totally disabled (TTD)."}
+    phrases:
+      - {page: 1, text: "Pain management consultation and L4-5 epidural injection requested on 03/18/2026; no authorization decision has been received."}
+
+  - id: d15
+    batch: b1
+    type: bill
+    title: "Health Insurance Claim Form (CMS-1500)"
+    date: 2026-03-05
+    author: westgate
+    pages: 1
+    render: typed
+    fields:
+      lines:
+        - {date_of_service: 02/10/2026, cpt: "99204", charge: "310.00"}
+        - {date_of_service: 02/24/2026, cpt: "99214", charge: "185.00"}
+        - {date_of_service: 02/24/2026, cpt: WC002, charge: "12.14"}
+      total: "507.14"
+
+  - id: d16
+    batch: b1
+    type: eor
+    title: "Explanation of Review"
+    date: 2026-03-20
+    author: claims_admin
+    pages: 1
+    render: typed
+    fields: {billed: "507.14", allowed: "468.31", paid: "468.31"}
+    references:
+      - {id: r05, page: 1, ref_type: bill, ref_date: 2026-03-05, ref_provider: westgate, resolves_to: d15,
+         quote: "Bill received 03/05/2026 from Westgate Occupational Medical Group"}
+
+  - id: d17
+    batch: b1
+    type: payment_log
+    title: "Benefit Payment History"
+    date: 2026-06-22
+    author: claims_admin
+    pages: 1
+    render: typed
+    fields: {td_weekly_rate: "742.18"}
+    events:
+      - {id: e26, page: 1, date: 2026-04-03, type: payment, provenance: direct,
+         summary: "TD payments start",
+         quote: "TD paid 04/03/2026 through 05/08/2026"}
+      - {id: e27, page: 1, date: 2026-05-08, type: payment, provenance: direct,
+         summary: "TD stopped, citing a return to work",
+         quote: "TD terminated effective 05/08/2026. Reason: returned to work per PR-2."}
+
+  # ---------------- Batch 2: subpoenaed records and QME report (19 pages) ----------------
+  - id: d18
+    batch: b2
+    type: custodian_declaration
+    title: "Declaration of Custodian of Records: Juniper Family Medicine"
+    date: 2026-06-26
+    author: juniper_fm
+    pages: 1
+    render: typed
+    phrases:
+      - {page: 1, text: "Date records produced: 06/26/2026"}
+
+  - id: d19
+    batch: b2
+    type: office_visit
+    title: "Office Visit Note"
+    date: 2019-06-12
+    author: juniper_fm
+    pages: 1
+    render: scanned
+    events:
+      - {id: e28, page: 1, date: 2019-06-12, type: visit, provenance: direct, provider: juniper_fm, body_part: lumbar spine,
+         diagnosis: Lumbar strain, treatment: "Ibuprofen 600 mg; physical therapy, 6 visits",
+         summary: "Prior low back injury from moving furniture",
+         quote: "Low back pain x 3 days after moving furniture. Pain radiates to left buttock."}
+
+  - id: d20
+    batch: b2
+    type: office_visit
+    title: "Office Visit Note"
+    date: 2019-07-01
+    author: juniper_fm
+    pages: 1
+    render: scanned
+    events:
+      - {id: e29, page: 1, date: 2019-07-01, type: visit, provenance: direct, provider: juniper_fm, body_part: lumbar spine,
+         summary: "Prior low back injury improving",
+         quote: "Back pain improved about 70%. Completed 4 of 6 PT visits."}
+
+  - id: d21
+    batch: b2
+    type: office_visit
+    title: "Annual Physical Examination"
+    date: 2021-11-03
+    author: juniper_fm
+    pages: 2
+    render: typed
+    events:
+      - {id: e30, page: 2, date: 2021-11-03, type: visit, provenance: direct, provider: juniper_fm, body_part: lumbar spine,
+         summary: "Ongoing intermittent low back pain noted at annual physical",
+         quote: "Intermittent low back pain, flares with heavy lifting, managed with ibuprofen as needed."}
+
+  - id: d22
+    batch: b2
+    type: custodian_declaration
+    title: "Declaration of Custodian of Records: Westgate Occupational Medical Group"
+    date: 2026-07-08
+    author: westgate
+    pages: 1
+    render: typed
+    phrases:
+      - {page: 1, text: "Records produced: progress reports dated 02/24/2026 and 03/18/2026; MRI report dated 03/14/2026."}
+
+  - id: d23
+    batch: b2
+    type: pr2
+    title: "Primary Treating Physician's Progress Report (PR-2)"
+    date: 2026-02-24
+    author: westgate
+    pages: 2
+    render: scanned
+    duplicate_of: d04
+
+  - id: d24
+    batch: b2
+    type: pr2
+    title: "Primary Treating Physician's Progress Report (PR-2)"
+    date: 2026-03-18
+    author: westgate
+    pages: 2
+    render: scanned
+    duplicate_of: d10
+
+  - id: d25
+    batch: b2
+    type: imaging_report
+    title: "MRI Lumbar Spine Without Contrast"
+    date: 2026-03-14
+    author: cedar_point
+    pages: 1
+    render: typed
+    events:
+      - {id: e32, page: 1, date: 2026-03-14, type: imaging, provenance: direct, provider: cedar_point, body_part: lumbar spine,
+         diagnosis: "L4-5 disc protrusion contacting left L5 nerve root",
+         summary: "Lumbar MRI: L4-5 disc protrusion touching the left L5 nerve root",
+         quote: "Impression: L4-5 broad-based disc protrusion with left paracentral component contacting the traversing left L5 nerve root."}
+
+  - id: d26
+    batch: b2
+    type: pr2
+    title: "Primary Treating Physician's Progress Report (PR-2)"
+    date: 2026-07-14
+    author: westgate
+    pages: 2
+    render: typed
+    events:
+      - {id: e33, page: 1, date: 2026-07-14, type: visit, provenance: direct, provider: westgate, body_part: lumbar spine,
+         summary: "Persistent pain and numbness; still awaiting pain management",
+         quote: "Persistent low back pain with left leg numbness; awaiting pain management authorization."}
+      - {id: e34, page: 2, date: 2026-07-14, type: work_status, provenance: direct, provider: westgate,
+         work_status: ttd, summary: "Temporarily totally disabled through 08/14/2026",
+         quote: "Work status: temporarily totally disabled (TTD) through 08/14/2026."}
+
+  - id: d27
+    batch: b2
+    type: qme_report
+    title: "Panel Qualified Medical Evaluation: Orthopaedic Surgery"
+    date: 2026-07-20
+    author: whitfield
+    pages: 6
+    render: typed
+    events:
+      - {id: e35, page: 1, date: 2026-07-20, type: evaluation, provenance: direct, provider: whitfield, body_part: lumbar spine,
+         summary: "Panel QME examination",
+         quote: "Panel Qualified Medical Evaluation in Orthopaedic Surgery. Date of examination: 07/20/2026."}
+      # Page 3: the QME's review of records. These summarize other documents and must not
+      # become new timeline events (EXT-5); each links to the original event.
+      - {id: e37, page: 3, date: 2026-02-10, type: visit, provenance: summarized, original: e03, provider: westgate,
+         summary: "QME summary of the Doctor's First Report",
+         quote: "02/10/2026 Doctor's First Report, Priya Raman, MD: lumbar strain; modified duty."}
+      - {id: e38, page: 3, date: 2026-02-24, type: visit, provenance: summarized, original: e07, provider: westgate,
+         summary: "QME summary of the 02/24 PR-2",
+         quote: "02/24/2026 PR-2, Dr. Raman: radiating left leg pain; MRI and therapy requested."}
+      - {id: e39, page: 3, date: 2026-03-14, type: imaging, provenance: summarized, original: e32, provider: cedar_point,
+         summary: "QME summary of the lumbar MRI",
+         quote: "03/14/2026 MRI lumbar spine, Cedar Point Imaging: L4-5 disc protrusion contacting the left L5 nerve root."}
+      - {id: e40, page: 3, date: 2026-04-02, type: visit, provenance: summarized, original: e19, provider: westgate,
+         summary: "QME summary of the 04/02 PR-2",
+         quote: "04/02/2026 PR-2, Dr. Raman: placed on temporary total disability."}
+      - {id: e41, page: 3, date: 2026-06-19, type: visit, provenance: summarized, original: e23, provider: westgate,
+         summary: "QME summary of the 06/19 PR-2",
+         quote: "06/19/2026 PR-2, Dr. Raman: remains temporarily totally disabled."}
+      - {id: e42, page: 5, date: 2026-07-20, type: evaluation, provenance: direct, provider: whitfield, body_part: lumbar spine,
+         diagnosis: "L4-5 disc protrusion with left L5 radiculopathy",
+         summary: "QME diagnosis",
+         quote: "Diagnosis: L4-5 disc protrusion with left L5 radiculopathy."}
+      - {id: e43, page: 5, date: 2026-07-20, type: work_status, provenance: direct, provider: whitfield,
+         work_status: ps, restrictions: "No lifting over 25 lbs; no repetitive bending",
+         summary: "Maximum medical improvement reached; permanent restrictions",
+         quote: "The applicant reached maximum medical improvement on 07/20/2026."}
+    phrases:
+      - {page: 2, text: "He was lifting a case of bottled water from a bottom pallet when he felt a pop in his low back."}
+      - {page: 2, text: "He denies any prior injury or treatment to the low back."}
+      - {page: 4, text: "Records reviewed: Employee's Claim Form (DWC-1); Doctor's First Report dated 02/10/2026; PR-2 reports dated 02/24/2026, 03/18/2026, 04/02/2026 and 06/19/2026; MRI lumbar spine dated 03/14/2026; physical therapy notes dated 03/03/2026 to 04/07/2026."}
+      - {page: 6, text: "Whole person impairment: 10% (DRE Lumbar Category III)."}
+      - {page: 6, text: "Apportionment: 0% to pre-existing or non-industrial factors. There is no evidence of prior low back complaints."}
+      - {page: 6, text: "Future medical care: pain management consultation and epidural steroid injection."}
+
+# Planted issues (DATA-3). Each is a finding the system should raise. `evidence` quotes must exist
+# verbatim in the cited document (an event, reference or phrase quote), so the key carries exact pages.
+issues:
+  - id: i01
+    kind: inconsistency
+    title: Three different accounts of how the injury happened
+    detectable_in: b1
+    resolved_in: null
+    evidence:
+      - {doc: d01, quote: "Lifting a case of bottled water from the bottom of a pallet, felt a sharp pain in my lower back going down my left leg."}
+      - {doc: d02, quote: "Employee reported back pain at end of shift. No incident was witnessed. Employee stated he twisted his back stepping off the pallet jack."}
+      - {doc: d03, quote: "Patient states he slipped on a wet floor in aisle 14 and fell onto his buttocks while carrying a box."}
+    action: Depose the applicant on how the injury happened; get the employer's incident report and any witness statements.
+
+  - id: i02
+    kind: work_status_conflict
+    title: PR-2 says temporarily totally disabled, but the therapy note five days later says he was back on modified duty
+    detectable_in: b1
+    resolved_in: null
+    evidence:
+      - {doc: d12, quote: "Work status: temporarily totally disabled (TTD) until next visit."}
+      - {doc: d13, quote: "Patient reports he returned to modified duty at work this week, light picking only."}
+    action: Ask the employer for attendance and payroll records for April 2026; ask the treating physician to clarify work status.
+
+  - id: i03
+    kind: treatment_gap
+    title: 73-day gap in treatment (04/07/2026 to 06/19/2026)
+    detectable_in: b1
+    resolved_in: null
+    gap: {start: 2026-04-07, end: 2026-06-19, days: 73}
+    evidence:
+      - {doc: d13, quote: "Visit 9. Pain 5/10."}
+      - {doc: d14, quote: "Patient was last seen in this office on 04/02/2026."}
+    action: Confirm whether he treated anywhere else between April and June 2026; request records from any other providers.
+
+  - id: i04
+    kind: payment_conflict
+    title: TD stopped on 05/08/2026 citing a return to work, but every PR-2 keeps him temporarily totally disabled
+    detectable_in: b1
+    resolved_in: null
+    evidence:
+      - {doc: d17, quote: "TD terminated effective 05/08/2026. Reason: returned to work per PR-2."}
+      - {doc: d12, quote: "Work status: temporarily totally disabled (TTD) until next visit."}
+      - {doc: d14, quote: "Work status: remains temporarily totally disabled (TTD)."}
+    action: Ask the claims administrator which report supported stopping TD; if none, review whether TD is owed for the period.
+
+  - id: i05
+    kind: missing_record
+    title: Lumbar X-ray report of 02/10/2026 (Cedar Point Imaging) is referenced but not in the file
+    detectable_in: b1
+    resolved_in: null
+    evidence:
+      - {doc: d03, quote: "Lumbar X-rays obtained today at Cedar Point Imaging, read as no acute fracture."}
+    action: Request the 02/10/2026 lumbar X-ray report from Cedar Point Imaging.
+
+  - id: i06
+    kind: missing_record
+    title: Lumbar MRI report of 03/14/2026 (Cedar Point Imaging) is referenced but not in the file
+    detectable_in: b1
+    resolved_in: b2
+    resolved_by: d25
+    evidence:
+      - {doc: d10, quote: "MRI of the lumbar spine dated 03/14/2026 from Cedar Point Imaging reviewed: L4-5 disc protrusion contacting the left L5 nerve root."}
+    action: Request the 03/14/2026 lumbar MRI report from Cedar Point Imaging.
+
+  - id: i07
+    kind: missing_record
+    title: No utilization review decision for the 03/18/2026 request (pain management and epidural injection)
+    detectable_in: b1
+    resolved_in: null
+    evidence:
+      - {doc: d11, quote: "Pain management consultation with Alan Brooks, MD and left L4-5 transforaminal epidural steroid injection."}
+      - {doc: d14, quote: "Pain management consultation and L4-5 epidural injection requested on 03/18/2026; no authorization decision has been received."}
+    action: Ask the claims administrator for the UR decision and the date it was issued.
+
+  - id: i08
+    kind: prior_injury
+    title: Prior low back injury and ongoing complaints (2019 and 2021) contradict the QME's history and apportionment
+    detectable_in: b2
+    resolved_in: null
+    evidence:
+      - {doc: d19, quote: "Low back pain x 3 days after moving furniture. Pain radiates to left buttock."}
+      - {doc: d21, quote: "Intermittent low back pain, flares with heavy lifting, managed with ibuprofen as needed."}
+      - {doc: d27, quote: "He denies any prior injury or treatment to the low back."}
+      - {doc: d27, quote: "Apportionment: 0% to pre-existing or non-industrial factors. There is no evidence of prior low back complaints."}
+    action: Send the Juniper Family Medicine records to the QME and request a supplemental report on apportionment.
+
+  - id: i09
+    kind: qme_record_gap
+    title: The QME did not review the subpoenaed family medicine records
+    detectable_in: b2
+    resolved_in: null
+    evidence:
+      - {doc: d27, quote: "Records reviewed: Employee's Claim Form (DWC-1); Doctor's First Report dated 02/10/2026; PR-2 reports dated 02/24/2026, 03/18/2026, 04/02/2026 and 06/19/2026; MRI lumbar spine dated 03/14/2026; physical therapy notes dated 03/03/2026 to 04/07/2026."}
+      - {doc: d18, quote: "Date records produced: 06/26/2026"}
+    action: Serve the Juniper Family Medicine records on the QME and request a supplemental report.
