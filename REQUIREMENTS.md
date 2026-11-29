@@ -229,6 +229,7 @@ All under `/api`, JSON, behind CloudFront. Slow operations return `202` with an 
 | GET | `/claims/{id}/documents` | Documents with type, date, author, page range |
 | GET | `/claims/{id}/pages/{n}` | Page text, metadata and image URL |
 | GET | `/claims/{id}/timeline` | Events with filters |
+| GET | `/claims/{id}/missing-records` | Referenced documents not in the file, and those a later batch resolved (with batch and page) |
 | POST | `/claims/{id}/ask` | Cited question and answer |
 | POST | `/claims/{id}/runs` | Start an agent run (whole claim or one batch) |
 | GET | `/runs/{id}` | Status, tokens, cost, counts |
@@ -252,19 +253,22 @@ Errors: `{ "error": "code", "message": "...", "requestId": "..." }`. Details go 
 ## 8. Data model (Postgres)
 
 ```
-claims        (id, name, injury_date, created_at)
-batches       (id, claim_id, label, status, pages_total, pages_done, pages_failed, created_at)
-pages         (id, batch_id, claim_id, n, text, text_hash, duplicate_of, ocr_conf, image_key)
+claims        (id, name, title, claimant, claim_number, adj_number, injury_date, body_parts text[], created_at)
+batches       (id, claim_id, label, status, received, pdf_key, first_page, last_page,
+               pages_total, pages_done, pages_failed, idempotency_key, created_at)
+pages         (id, batch_id, claim_id, n, page_in_batch, text, text_hash, text_source, duplicate_of,
+               ocr_conf, ocr_lines jsonb, image_key, document_id, failed_reason)
 documents     (id, claim_id, doc_type, author, doc_date, first_page_id, last_page_id)
 chunks        (id, page_id, claim_id, doc_type, text, embedding vector)
 events        (id, claim_id, page_id, document_id, service_date, provider, event_type,
                body_part, dx, treatment, work_status, provenance, original_event_id,
                quote, span_start, span_end, verified)
-doc_refs      (id, claim_id, page_id, ref_type, ref_date, ref_provider, quote, matched_document_id)
+doc_refs      (id, claim_id, page_id, ref_type, ref_date, ref_provider, quote, span_start, span_end,
+               verified, matched_document_id, matched_page)
 runs          (id, claim_id, batch_id, status, tokens, cost_usd, started_at, ended_at, config jsonb)
 agent_steps   (id, run_id, seq, tool, input jsonb, output_summary, tokens, ms)
 findings      (id, run_id, claim_id, kind, fingerprint, title, rationale, suggested_action,
-               citations jsonb, verified, status, supersedes_id)
+               citations jsonb, verified, status, supersedes_id, batch_id, resolved_batch_id, created_at)
 reviews       (id, finding_id, decision, reason, note, reviewer, at)
 tasks         (id, finding_id, claim_id, action, owner, due_date, status)
 audit_log     (id, claim_id, actor, action, target_type, target_id, detail jsonb, at)

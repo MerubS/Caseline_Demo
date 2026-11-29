@@ -27,7 +27,7 @@ export interface DocumentInfo {
   firstPage: number; lastPage: number; duplicateOf: string | null;
 }
 export interface PageInfo {
-  n: number; batchId: string; pageInBatch: number; documentId: string; text: string; scanned: boolean;
+  n: number; batchId: string; pageInBatch: number; documentId: string | null; text: string; scanned: boolean;
 }
 export interface Citation {
   page: number; quote: string; spanStart: number | null; spanEnd: number | null;
