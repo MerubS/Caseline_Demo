@@ -147,7 +147,7 @@ class CaseFacts(BaseModel):
 
 
 def load(path: str | Path) -> CaseFacts:
-    return CaseFacts.model_validate(yaml.safe_load(Path(path).read_text()))
+    return CaseFacts.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
 
 
 def validate(cf: CaseFacts) -> list[str]:
@@ -323,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
           f"{len(key['duplicate_pages'])} duplicate pages, {len(key['findings'])} planted findings.")
     if args.write:
         out = Path(args.path).with_name("answer_key.json")
-        out.write_text(json.dumps(key, indent=2) + "\n")
+        out.write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8")
         print(f"wrote {out}")
     return 0
 
