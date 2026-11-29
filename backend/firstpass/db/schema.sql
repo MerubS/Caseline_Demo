@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS pages (
   failed_reason text,
   UNIQUE (claim_id, n)
 );
+-- OCR (ING-4): where the text came from, and Textract's lines [{text, confidence, bbox}] for highlighting scans.
+-- ALTER so databases created before these columns pick them up; safe to run again.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS text_source text;  -- text_layer | ocr | failed
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS ocr_lines jsonb;
 CREATE INDEX IF NOT EXISTS pages_hash ON pages (claim_id, text_hash);
 
 CREATE TABLE IF NOT EXISTS chunks (

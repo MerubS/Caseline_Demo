@@ -1,5 +1,6 @@
 """Settings from environment variables. Model choice is configuration, not code (MOD-1)."""
 import os
+from pathlib import Path
 
 
 def _num(name: str, default: float) -> float:
@@ -27,6 +28,13 @@ CITATION_MIN_FUZZY_CHARS = int(_num("CITATION_MIN_FUZZY_CHARS", 20))
 # Ingest
 SCANNED_PAGE_MIN_CHARS = int(_num("SCANNED_PAGE_MIN_CHARS", 40))  # fewer extracted chars -> send to OCR
 MAX_PDF_PAGES = int(_num("MAX_PDF_PAGES", 100))  # demo cap; the Step Functions path lifts it
+
+# OCR for image-only pages (ING-4). Provider: textract | fake | none. Textract runs in AWS_REGION.
+OCR_PROVIDER = os.environ.get("OCR_PROVIDER", "textract")
+OCR_DPI = int(_num("OCR_DPI", 200))
+OCR_MAX_WORKERS = int(_num("OCR_MAX_WORKERS", 4))
+# Results keyed by the SHA-256 of the page image, so repeat runs make no calls. Local only; holds page text.
+OCR_CACHE_DIR = os.environ.get("OCR_CACHE_DIR", str(Path(__file__).resolve().parents[1] / ".cache" / "ocr"))
 CHUNK_SIZE = int(_num("CHUNK_SIZE", 500))
 CHUNK_OVERLAP = int(_num("CHUNK_OVERLAP", 150))
 
