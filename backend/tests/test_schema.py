@@ -21,6 +21,9 @@ def test_schema_applies_twice(conn):
     db.apply_schema(conn)  # idempotent
     tables = {r[0] for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
     assert {"claims", "pages", "events", "findings", "agent_steps", "audit_log", "eval_runs"} <= tables
+    cols = {r[0]: r[1] for r in conn.execute(
+        "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'pages'")}
+    assert cols["ocr_lines"] == "jsonb" and cols["text_source"] == "text" and "ocr_conf" in cols
 
 
 def test_vector_column_and_fulltext(conn):

@@ -77,7 +77,7 @@ Working name: **First Pass**. All data is synthetic. This project is not affilia
 | ING-1 | Upload PDFs up to 1,500 pages and 100 MB through a temporary signed S3 upload URL. Uploads are attached to a claim and a batch. | Must |
 | ING-2 | Validate real PDF bytes and page count before any paid processing. | Must |
 | ING-3 | Process pages in parallel with per-page retries; one bad page never fails the batch. Failed pages are listed with a reason. | Must |
-| ING-4 | Text extraction with pypdf; pages with too little text go to OCR (Textract). Store OCR confidence per page. | Must |
+| ING-4 | Text extraction with pypdf; pages with too little text go to OCR (Textract). Store OCR confidence per page, where the text came from (text layer, OCR or failed) and Textract's lines with their bounding boxes, so scanned pages can be highlighted. OCR results are cached by the SHA-256 of the page image, so re-runs make no Textract calls. | Must |
 | ING-5 | Render a page image for the viewer and store it in S3. | Must |
 | ING-6 | Detect duplicate and near-duplicate pages (within and across batches) by normalized-text hash and similarity; link duplicates to the first copy instead of extracting twice. | Must |
 | ING-7 | Progress is visible while processing: pages done, pages failed, current stage. | Must |
