@@ -60,7 +60,10 @@ def from_response(data: dict):
             content.append({"toolUse": {"toolUseId": b["id"], "name": b["name"], "input": b["input"]}})
     usage = data.get("usage") or {}
     return Reply(text="".join(b.get("text", "") for b in content), tool_uses=[b["toolUse"] for b in content if "toolUse" in b],
-                 stop_reason=data.get("stop_reason") or "", input_tokens=usage.get("input_tokens") or 0,
+                 stop_reason=data.get("stop_reason") or "",
+                 # input_tokens excludes prompt-cache reads and writes; both are billed input.
+                 input_tokens=sum(usage.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens",
+                                                              "cache_creation_input_tokens")),
                  output_tokens=usage.get("output_tokens") or 0, raw_content=content)
 
 

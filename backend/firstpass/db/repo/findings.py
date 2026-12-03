@@ -23,6 +23,17 @@ def insert_finding(conn: Connection, *, run_id: str, claim_id: str, batch_id: st
     return fid
 
 
+def update_finding(conn: Connection, finding_id: str, *, title: str, rationale: str, suggested_action: str,
+                   citations: list[dict], verified: bool, status: str) -> None:
+    """Rewrites a finding the review agent confirmed or downgraded. Kind and fingerprint never change."""
+    if status not in STATUSES:
+        raise ValueError(f"unknown finding status {status!r}")
+    conn.execute(
+        """UPDATE findings SET title = %s, rationale = %s, suggested_action = %s, citations = %s, verified = %s,
+                  status = %s WHERE id = %s""",
+        (title, rationale, suggested_action, Jsonb(citations), verified, status, finding_id))
+
+
 def to_finding(r: dict) -> Finding:
     return Finding(id=r["id"], kind=r["kind"], title=r["title"], rationale=r["rationale"],
                    suggested_action=r["suggested_action"] or "", citations=[Citation.model_validate(c) for c in r["citations"]],

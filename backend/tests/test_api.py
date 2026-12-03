@@ -167,7 +167,7 @@ def test_rule_run_records_steps_and_findings(client, case):
 def test_run_errors(client, case, monkeypatch):
     error_shape(client.post("/api/claims/nope/runs", json={}), 404, "not_found")
     error_shape(client.post(f"/api/claims/{case.claim}/runs", json={"batchId": "bat_other"}), 404, "not_found")
-    monkeypatch.setattr(config, "RUN_MODE", "agent")
+    monkeypatch.setattr(config, "RUN_MODE", "something-else")
     error_shape(client.post(f"/api/claims/{case.claim}/runs", json={}), 501, "not_implemented")
 
 

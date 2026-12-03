@@ -26,7 +26,7 @@ def load_key(case: str) -> tuple[dict, dict | None]:
 
 
 def latest_rules_run(conn: Connection, claim_id: str) -> str | None:
-    row = conn.execute("""SELECT id FROM runs WHERE claim_id = %s AND config->>'type' = 'rules'
+    row = conn.execute("""SELECT id FROM runs WHERE claim_id = %s AND config->>'type' IN ('rules', 'review')
                           ORDER BY started_at DESC, id DESC LIMIT 1""", (claim_id,)).fetchone()
     return row["id"] if row else None
 

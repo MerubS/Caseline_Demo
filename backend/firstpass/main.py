@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import config, db
+from .agent import LocalRunner, create_review_run
 from .db.repo import batches, changes, claims, documents, evals, events, findings, pages, refs, reviews, runs
 from .db.seed import REPO_ROOT
 from .rules import create_rules_run, newer_rules_batch, run_rules
@@ -97,6 +98,9 @@ def access(x_access_code: str | None = Header(None)) -> None:
     """Optional demo gate on POST routes: X-Access-Code must equal ACCESS_CODE when that is set."""
     if config.ACCESS_CODE and not secrets.compare_digest((x_access_code or "").encode(), config.ACCESS_CODE.encode()):
         raise ApiError(401, "access_code_required", "This action needs a valid access code.")
+
+
+review_runner = LocalRunner()  # tests swap in SyncRunner
 
 
 def start_background(fn: Callable[[], object]) -> None:
@@ -191,8 +195,8 @@ class StartRun(ApiModel):
 @app.post("/api/claims/{claim_id}/runs", status_code=202, dependencies=[Depends(access)])
 def start_run(claim_id: str, body: StartRun | None = None) -> dict:
     batch_id = body.batch_id if body else None
-    if config.RUN_MODE != "rules":
-        raise ApiError(501, "not_implemented", f"RUN_MODE={config.RUN_MODE!r} is not available yet; use 'rules'.")
+    if config.RUN_MODE not in ("rules", "agent"):
+        raise ApiError(501, "not_implemented", f"RUN_MODE={config.RUN_MODE!r} is not available; use 'rules' or 'agent'.")
     with db.tx() as c:  # committed before the background work looks for the run
         _claim_or_404(c, claim_id)
         if batch_id:
@@ -200,8 +204,12 @@ def start_run(claim_id: str, body: StartRun | None = None) -> dict:
             if newer := newer_rules_batch(c, claim_id, batch_id):
                 raise ApiError(409, "batch_order", f"Batch {batch_id} is older than batch {newer}, which already has a "
                                                    "review run. Batches run in order; review the whole claim instead.")
-        run_id = create_rules_run(c, claim_id, batch_id)
+        run_id = (create_review_run if config.RUN_MODE == "agent" else create_rules_run)(c, claim_id, batch_id)
         run = runs.get_run(c, run_id)
+
+    if config.RUN_MODE == "agent":  # rule checks, then the agent, in one run
+        review_runner.start(claim_id, batch_id, run_id)
+        return {**run.to_json(), "runId": run_id}
 
     def work() -> None:
         try:

@@ -70,9 +70,10 @@ def store(conn: Connection, claim_id: str, batch_id: str | None, run_id: str, ca
 
 
 def run_rules_in(conn: Connection, claim_id: str, batch_id: str | None = None,
-                 run_id: str | None = None) -> tuple[str, list[dict]]:
+                 run_id: str | None = None, finish: bool = True) -> tuple[str, list[dict]]:
     """The work of `run_rules` inside the caller's transaction. Uses `run_id` if given (see `create_rules_run`), else
-    creates the run. Returns the run id and the per-candidate rows."""
+    creates the run. With finish=False the run stays `running` (a review run continues with the agent). Returns the
+    run id and the per-candidate rows."""
     data = load(conn, claim_id, batch_id)
     run_id = run_id or create_rules_run(conn, claim_id, batch_id)
     cands: list[Candidate] = []
@@ -90,7 +91,8 @@ def run_rules_in(conn: Connection, claim_id: str, batch_id: str | None = None,
                   f"{created} new, {len(rows) - created} already raised", 0, round((time.perf_counter() - t0) * 1000))
     audit.log(conn, claim_id, "rules", "rules.done", "run", run_id,
               {"batch_id": batch_id, "candidates": len(rows), "created": created, "existing": len(rows) - created})
-    runs.finish_run(conn, run_id, "done", 0, 0)
+    if finish:
+        runs.finish_run(conn, run_id, "done", 0, 0)
     log.info("rules run %s claim %s batch %s: %d candidates, %d new", run_id, claim_id, batch_id, len(rows), created)
     return run_id, rows
 
@@ -102,7 +104,7 @@ def newer_rules_batch(conn: Connection, claim_id: str, batch_id: str) -> str | N
         """SELECT b.id FROM runs r
            JOIN batches b ON b.id = coalesce(r.batch_id, (SELECT l.id FROM batches l WHERE l.claim_id = r.claim_id
                                                           ORDER BY l.first_page DESC NULLS LAST LIMIT 1))
-           WHERE r.claim_id = %(c)s AND r.config->>'type' = 'rules'
+           WHERE r.claim_id = %(c)s AND r.config->>'type' IN ('rules', 'review')
              AND b.first_page > (SELECT first_page FROM batches WHERE id = %(b)s)
            ORDER BY b.first_page DESC LIMIT 1""", {"c": claim_id, "b": batch_id}).fetchone()
     return row["id"] if row else None

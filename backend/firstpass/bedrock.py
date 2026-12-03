@@ -70,7 +70,8 @@ def converse(model_id: str, system: str, messages: list[dict], tools: list[dict]
         text="".join(b.get("text", "") for b in content),
         tool_uses=[b["toolUse"] for b in content if "toolUse" in b],
         stop_reason=res.get("stopReason", ""),
-        input_tokens=usage.get("inputTokens", 0),
+        # inputTokens excludes prompt-cache reads and writes; both are billed input, so they count.
+        input_tokens=usage.get("inputTokens", 0) + usage.get("cacheReadInputTokens", 0) + usage.get("cacheWriteInputTokens", 0),
         output_tokens=usage.get("outputTokens", 0),
         raw_content=content,
     )
