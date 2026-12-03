@@ -26,7 +26,8 @@ def client():
     if _client is None:
         _client = boto3.client(
             "bedrock-runtime", region_name=config.AWS_REGION,
-            config=Config(max_pool_connections=16, retries={"max_attempts": 6, "mode": "adaptive"}),
+            config=Config(max_pool_connections=16, retries={"max_attempts": 6, "mode": "adaptive"},
+                          read_timeout=config.LLM_TIMEOUT_S),
         )
     return _client
 
@@ -49,6 +50,15 @@ class Reply:
 
 def converse(model_id: str, system: str, messages: list[dict], tools: list[dict] | None = None,
              max_tokens: int = 2048, tool_choice: dict | None = None) -> Reply:
+    """One model call in the Converse format, on config.LLM_PROVIDER (bedrock | openai | anthropic)."""
+    if config.LLM_PROVIDER == "openai":
+        from .llm import openai_compat
+        return openai_compat.converse(model_id, system, messages, tools, max_tokens, tool_choice)
+    if config.LLM_PROVIDER == "anthropic":
+        from .llm import anthropic_api
+        return anthropic_api.converse(model_id, system, messages, tools, max_tokens, tool_choice)
+    if config.LLM_PROVIDER != "bedrock":
+        raise ValueError(f"unknown LLM_PROVIDER {config.LLM_PROVIDER!r} (bedrock | openai | anthropic)")
     kwargs: dict[str, Any] = dict(modelId=model_id, system=[{"text": system}], messages=messages,
                                   inferenceConfig={"maxTokens": max_tokens})
     if tools:
@@ -64,15 +74,6 @@ def converse(model_id: str, system: str, messages: list[dict], tools: list[dict]
         output_tokens=usage.get("outputTokens", 0),
         raw_content=content,
     )
-
-
-def embed(text: str, model_id: str | None = None) -> tuple[list[float], int]:
-    """Titan text embedding (RET-1): (vector, input tokens). Normalized, config.EMBED_DIMENSIONS long."""
-    model_id = model_id or config.EMBED_MODEL_ID
-    body = json.dumps({"inputText": text, "dimensions": config.EMBED_DIMENSIONS, "normalize": True})
-    res = client().invoke_model(modelId=model_id, body=body, contentType="application/json", accept="application/json")
-    data = json.loads(res["body"].read())
-    return data["embedding"], int(data.get("inputTextTokenCount", 0))
 
 
 # ---------- usage and cost ----------
@@ -115,6 +116,7 @@ class ExtractionError(Exception):
 
 _no_forced_tool: set[str] = set()  # models that refused a forced tool choice; go straight to JSON
 _no_forced_lock = threading.Lock()
+_path_logged: set[str] = set()
 
 
 def inline_refs(schema: dict) -> dict:
@@ -146,9 +148,20 @@ def first_json_object(text: str) -> Any:
     raise ValueError("no JSON object in the reply")
 
 
-def _refuses_forced_tool(e: ClientError) -> bool:
-    err = e.response.get("Error", {})
-    return err.get("Code") == "ValidationException" and "toolchoice" in err.get("Message", "").lower()
+def _refuses_forced_tool(e: Exception) -> bool:
+    """True when the provider rejected a forced tool choice (Bedrock ValidationException, or an HTTP 400 that
+    names tool_choice from an OpenAI-compatible server or Anthropic)."""
+    if isinstance(e, ClientError):
+        err = e.response.get("Error", {})
+        return err.get("Code") == "ValidationException" and "toolchoice" in err.get("Message", "").lower()
+    msg = str(e).lower().replace("_", "")
+    return getattr(e, "status_code", None) in (400, 422) and "toolchoice" in msg
+
+
+def _json_mode(model_id: str, why: str) -> None:
+    with _no_forced_lock:
+        _no_forced_tool.add(model_id)
+    log.info("model %s %s; using JSON output from now on", model_id, why)
 
 
 def structured[T: BaseModel](model_id: str, system: str, user_text: str, schema_model: type[T], tool_name: str,
@@ -171,18 +184,23 @@ def structured[T: BaseModel](model_id: str, system: str, user_text: str, schema_
             try:
                 reply = converse(model_id, system, messages, tools=[tool], max_tokens=max_tokens,
                                  tool_choice={"tool": {"name": tool_name}})
-            except ClientError as e:
+            except Exception as e:
                 if not _refuses_forced_tool(e):
                     raise
-                with _no_forced_lock:
-                    _no_forced_tool.add(model_id)
+                _json_mode(model_id, "refused a forced tool choice")
                 forced = False
-                log.info("model %s refused a forced tool choice; using JSON output", model_id)
         if reply is None:
             reply = converse(model_id, json_system, messages, max_tokens=max_tokens)
         usage.add(reply)
         use = next((u for u in reply.tool_uses if u.get("name") == tool_name), None)
-        raw = json.dumps(use["input"], ensure_ascii=False) if use else reply.text
+        if forced and use is None:  # ignored the forced tool: parse its text now, ask for JSON from here on
+            _json_mode(model_id, "returned no tool call")
+            forced = False
+        if model_id not in _path_logged:
+            _path_logged.add(model_id)
+            log.info("structured output for %s: %s", model_id, "forced tool" if use else "JSON")
+        raw_input = use["input"] if use else None
+        raw = (raw_input if isinstance(raw_input, str) else json.dumps(raw_input, ensure_ascii=False)) if use else reply.text
         try:
             data = use["input"] if use else first_json_object(reply.text)
             return schema_model.model_validate(data), usage

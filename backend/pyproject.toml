@@ -18,6 +18,11 @@ dependencies = [
   "pillow>=10.4",
   "numpy>=2.0",
   "pypdfium2>=4.30",
+  # Providers other than AWS (decision 0007)
+  "openai>=1.60",
+  "anthropic>=0.40",
+  "pytesseract>=0.3.10",
+  "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]

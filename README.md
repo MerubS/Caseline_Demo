@@ -27,12 +27,36 @@ make test-db     # start Postgres + pgvector in Docker and run every test
 make render      # render the synthetic case PDFs (data/cases/<case>/rendered/)
 ```
 
+### Providers
+
+Models, embeddings and OCR are configuration ([decision 0007](docs/decisions/0007-providers-are-configuration.md)). Copy `backend/.env.example` to `backend/.env` (git-ignored), pick a setup, then check it from `backend`:
+
+```
+python -m firstpass.llm check
+```
+
+This runs the small model, the frontier model, one structured call, one embedding and one OCR page, and exits with 1 if any of them fails.
+
+**Setup A: hosted API.** Set `LLM_PROVIDER=openai` with `OPENAI_API_KEY`, or `LLM_PROVIDER=anthropic` with `ANTHROPIC_API_KEY`. Set `SMALL_MODEL_ID` and `FRONTIER_MODEL_ID` to that provider's model names.
+- **Embeddings:** `EMBED_PROVIDER=openai`, `EMBED_MODEL_ID=text-embedding-3-large`, `EMBED_SEND_DIMENSIONS=true`. With these settings the model returns 1024 values, which matches the schema.
+- **OCR:** `OCR_PROVIDER=tesseract` (install Tesseract and set `TESSERACT_CMD` on Windows).
+
+**Setup B: fully local (Ollama).** Set `LLM_PROVIDER=openai`, `OPENAI_BASE_URL=http://localhost:11434/v1`, and any non-empty `OPENAI_API_KEY`. Use Ollama model names, and pick models that support tool calling; models that don't are switched to JSON output automatically.
+- **Embeddings:** `EMBED_PROVIDER=openai` with `EMBED_MODEL_ID=mxbai-embed-large`. It returns 1024 values; a model of another size fails with an error that names it.
+- **OCR:** `OCR_PROVIDER=tesseract`.
+- **Workers:** worker counts drop automatically when `OPENAI_BASE_URL` points at localhost.
+- **Timeout:** raise `LLM_TIMEOUT_S` if large models time out.
+
+**AWS later:** `LLM_PROVIDER=bedrock`, `EMBED_PROVIDER=bedrock` and `OCR_PROVIDER=textract` are the defaults, and they use the AWS credentials described below.
+
+Every call keeps the same internal format, so classification, extraction and ingest do not change between setups. Costs come from `MODEL_PRICES`; models without a price, such as local ones, count as $0.
+
 ### OCR (Amazon Textract)
 
 Pages without a text layer (scans, faxes, handwriting) are read by Textract (`backend/firstpass/ocr.py`).
 
 - **AWS permission.** The AWS identity needs `textract:DetectDocumentText`. Check which identity you are using with `aws sts get-caller-identity`. Textract runs in `AWS_REGION` (default `us-east-2`, where Textract is available).
-- **Settings.** `OCR_PROVIDER` is `textract` (default), `fake` or `none`. `OCR_DPI` defaults to 200, `OCR_MAX_WORKERS` to 4, and `OCR_CACHE_DIR` to `backend/.cache/ocr/`, which is git-ignored.
+- **Settings.** `OCR_PROVIDER` is `textract` (default), `tesseract`, `fake` or `none`. `OCR_DPI` defaults to 200, `OCR_MAX_WORKERS` to 4, and `OCR_CACHE_DIR` to `backend/.cache/ocr/`, which is git-ignored.
 - **Check OCR quality** on the rendered file A, after `make render`. On Windows, run this from `backend`:
 
   ```

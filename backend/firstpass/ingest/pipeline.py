@@ -32,6 +32,8 @@ from ..extract.group import group_pages
 from ..extract.link import link_summaries, match_references
 from ..extract.types import DocCandidate, DocGroup, DocReferenceOut, ExtractedEventOut, PageClass
 from ..extract.verify import verify_extraction
+from ..llm.embed import BATCH as EMBED_BATCH
+from ..llm.embed import embed_with_usage
 from ..models import DocType
 from . import dedupe
 from .chunking import chunk_text
@@ -393,20 +395,21 @@ class _Run:
                  for p in sorted(self.pages, key=lambda p: p.n) if p.usable and not p.duplicate_of_n
                  for t in chunk_text(p.text, config.CHUNK_SIZE, config.CHUNK_OVERLAP)]
 
-        def work(item: dict) -> tuple[dict, int, str | None]:
+        def work(group: list[dict]) -> tuple[list[dict], int, str | None]:
             try:
-                vec, tokens = bedrock.embed(item["text"])
-                return {**item, "embedding": vec}, tokens, None
-            except Exception as e:  # stored without a vector: still found by full-text search
-                return {**item, "embedding": None}, 0, type(e).__name__
+                vecs, tokens = embed_with_usage([i["text"] for i in group])
+                return [{**i, "embedding": v} for i, v in zip(group, vecs, strict=True)], tokens, None
+            except Exception as e:  # stored without vectors: still found by full-text search
+                return [{**i, "embedding": None} for i in group], 0, type(e).__name__
 
         rows, failed, tokens = [], Counter(), 0
+        groups = [items[i:i + EMBED_BATCH] for i in range(0, len(items), EMBED_BATCH)]
         with ThreadPoolExecutor(max_workers=config.EMBED_WORKERS) as pool:
-            for row, t, err in pool.map(work, items):
-                rows.append(row)
+            for group_rows, t, err in pool.map(work, groups):
+                rows += group_rows
                 tokens += t
                 if err:
-                    failed[err] += 1
+                    failed[err] += len(group_rows)
         if rows:
             with db.tx() as c:
                 chunks.insert_chunks(c, self.claim_id, rows)
