@@ -11,12 +11,12 @@ import time
 
 from .. import bedrock, config, db, prompts
 from ..db.repo import audit, runs
-from ..rules.run import RULES_VERSION, run_rules_in
+from ..rules.run import RULES_VERSION, newer_rules_batch, run_rules_in
 from .tools import SPECS, Toolbox, ToolError
 
 log = logging.getLogger(__name__)
 
-PROMPT = "agent_v1"
+PROMPT = "agent_v2"
 MAX_REPLY_TOKENS = 4096
 
 
@@ -45,6 +45,9 @@ def run_review(claim_id: str, batch_id: str | None = None, run_id: str | None = 
     with db.tx() as c:
         if not c.execute("SELECT 1 FROM claims WHERE id = %s", (claim_id,)).fetchone():
             raise LookupError(f"claim {claim_id} not found")
+        # Batches run in order: reviewing an earlier batch after a later one would raise resolved records again.
+        if batch_id and (newer := newer_rules_batch(c, claim_id, batch_id)):
+            raise ValueError(f"batch {batch_id} is older than batch {newer}, which already has a run; batches run in order")
         run_id = run_id or create_review_run(c, claim_id, batch_id)
         audit.log(c, claim_id, "agent", "review.start", "run", run_id,
                   {"batch_id": batch_id, "model": config.AGENT_MODEL_ID, "prompt_version": PROMPT})
@@ -79,9 +82,15 @@ def _loop(tools: Toolbox, usage: bedrock.Usage) -> tuple[str, int]:
     system = prompts.load(PROMPT).text
     summary_text, _ = tools.t_get_claim_summary()
     findings_text, _ = tools.t_list_findings()
-    messages = [{"role": "user", "content": [{"text": (
-        f"Claim summary:\n{summary_text}\n\nOpen findings (from the rule checks and earlier runs):\n{findings_text}\n\n"
-        "Review the claim as your instructions describe, then call finish.")}]}]
+    if tools.batch_id:  # a repeat review (INC-1): start from what the batch added
+        intro = (f"{tools.batch_digest()}\n\nClaim summary:\n{summary_text}\n\nCurrent findings (this run's rule checks "
+                 f"and earlier runs):\n{findings_text}\n\nFocus on the new material and the findings it touches: "
+                 "confirm or downgrade new 'Check:' findings, raise what the new records show, and resolve your own "
+                 "earlier findings that the new records answer. Then call finish.")
+    else:
+        intro = (f"Claim summary:\n{summary_text}\n\nOpen findings (from the rule checks and earlier runs):\n"
+                 f"{findings_text}\n\nReview the claim as your instructions describe, then call finish.")
+    messages = [{"role": "user", "content": [{"text": intro}]}]
     started = time.monotonic()
     steps = 0
     while True:

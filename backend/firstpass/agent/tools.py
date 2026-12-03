@@ -12,7 +12,7 @@ from .. import db
 from ..db.repo import audit, chunks, claims, documents, events, findings, pages
 from ..models import FindingKind
 from ..rules.checks import fingerprint
-from ..rules.run import KEEP_STATUSES, _verify
+from ..rules.run import _verify, against_previous, latest_batch
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +75,9 @@ SPECS = [
            "title": {"type": "string"}, "rationale": {"type": "string"}, "suggested_action": {"type": "string"},
            "citations": _CITES},
           ["kind", "key", "title", "rationale", "suggested_action", "citations"]),
+    _spec("resolve_finding", "Close one of your own (agent) findings that new records answer, citing the evidence. "
+                             "Rule findings are resolved by the rule checks, not with this tool.",
+          {"id": {"type": "string"}, "reason": {"type": "string"}, "citations": _CITES}, ["id", "reason", "citations"]),
     _spec("finish", "End the review with a two-sentence summary.", {"summary": {"type": "string"}}, ["summary"]),
 ]
 NAMES = {s["toolSpec"]["name"] for s in SPECS}
@@ -287,19 +290,76 @@ class Toolbox:
         self._text(title=title, rationale=rationale, suggested_action=suggested_action)
         fp = fingerprint(kind, key)
         with db.tx() as c:
-            prev = findings.latest_by_fingerprint(c, self.claim_id, fp)
-            if prev and prev["status"] in KEEP_STATUSES:
+            cites = self._cites(c, citations, required=True)
+            decision, prev = against_previous(c, self.claim_id, fp, {x["page"] for x in cites})
+            if decision == "reviewed":
+                raise ToolError(f"finding {prev['id']} with this kind and key was already {prev['status']} by a reviewer "
+                                "on the same evidence; it is not raised again.")
+            if decision == "keep":
                 raise ToolError(f"finding {prev['id']} with this kind and key already exists ({prev['status']}): "
                                 f"{prev['title']!r}. Use confirm_finding on it instead.")
-            cites = self._cites(c, citations, required=True)
             verified = all(x["verified"] for x in cites)
             fid = findings.insert_finding(c, run_id=self.run_id, claim_id=self.claim_id, batch_id=self.batch_id,
                                           kind=kind, fingerprint=fp, title=title.removeprefix(CHECK).strip(),
                                           rationale=rationale.strip(), suggested_action=suggested_action.strip(),
-                                          citations=cites, verified=verified)
-            audit.log(c, self.claim_id, "agent", "finding.created", "finding", fid,
-                      {"run_id": self.run_id, "kind": kind, "fingerprint": fp, "verified": verified})
-        return f"created {fid}; {self._report(cites)}", f"{kind} {fid}" + ("" if verified else " (unverified)")
+                                          citations=cites, verified=verified, source="agent")
+            if decision == "supersede":  # new evidence: shown to the reviewer as updated (INC-3)
+                findings.supersede(c, prev["id"], fid)
+            audit.log(c, self.claim_id, "agent", "finding.updated" if decision == "supersede" else "finding.created",
+                      "finding", fid, {"run_id": self.run_id, "kind": kind, "fingerprint": fp, "verified": verified,
+                                       **({"supersedes": prev["id"]} if decision == "supersede" else {})})
+        what = f"updated {prev['id']} with new evidence as {fid}" if decision == "supersede" else f"created {fid}"
+        return f"{what}; {self._report(cites)}", f"{kind} {fid}" + ("" if verified else " (unverified)")
+
+    def t_resolve_finding(self, id: str, reason: str, citations: list) -> tuple[str, str]:
+        self._text(reason=reason)
+        with db.tx() as c:
+            f = self._open(c, id)
+            if f.get("source", "rules") != "agent":
+                raise ToolError(f"{id} is a rule finding; the rule checks resolve it when its evidence changes")
+            cites = self._cites(c, citations, required=True)
+            if not all(x["verified"] for x in cites):
+                raise ToolError("a finding is resolved only on verified evidence. " + self._report(cites))
+            findings.update_finding(c, id, title=f["title"], rationale=f"Resolved: {reason.strip()} {f['rationale']}",
+                                    suggested_action=f["suggested_action"] or "", citations=f["citations"],
+                                    verified=f["verified"], status=f["status"])
+            findings.set_status(c, id, "resolved", resolved_batch_id=self.batch_id or latest_batch(c, self.claim_id))
+            audit.log(c, self.claim_id, "agent", "finding.resolved", "finding", id,
+                      {"run_id": self.run_id, "evidence_pages": sorted({x["page"] for x in cites})})
+        return f"{id} resolved", f"{id} resolved: {_short(reason, 120)}"
+
+    def batch_digest(self) -> str:
+        """What this batch added and the open findings from earlier runs, for a repeat review's first message."""
+        with db.tx() as c:
+            b = c.execute("SELECT label, first_page, last_page FROM batches WHERE id = %s", (self.batch_id,)).fetchone()
+            docs = c.execute(
+                """SELECT doc_type, doc_date, author, first_page, last_page FROM documents
+                   WHERE batch_id = %s AND duplicate_of_document_id IS NULL ORDER BY first_page""",
+                (self.batch_id,)).fetchall()
+            evs = c.execute(
+                """SELECT e.event_type, count(*) AS n FROM events e JOIN pages p ON p.id = e.page_id
+                   WHERE p.batch_id = %s AND p.duplicate_of IS NULL GROUP BY 1 ORDER BY 2 DESC""",
+                (self.batch_id,)).fetchall()
+            matched = c.execute(
+                """SELECT p.n, r.ref_type, r.ref_date, m.first_page FROM doc_refs r JOIN pages p ON p.id = r.page_id
+                   JOIN documents m ON m.id = r.matched_document_id
+                   WHERE r.claim_id = %s AND m.batch_id = %s AND p.batch_id <> %s ORDER BY p.n""",
+                (self.claim_id, self.batch_id, self.batch_id)).fetchall()
+            earlier = c.execute(
+                """SELECT f.id, f.kind, f.status, f.title FROM findings f WHERE f.claim_id = %s AND f.run_id <> %s
+                     AND f.status IN ('pending', 'unverified', 'accepted')
+                     AND NOT EXISTS (SELECT 1 FROM findings n WHERE n.supersedes_id = f.id)
+                   ORDER BY f.created_at""", (self.claim_id, self.run_id)).fetchall()
+        lines = [f"This review is for the batch \"{b['label']}\" (pp. {b['first_page']}-{b['last_page']}). It added:",
+                 "Documents:"] + [f"  {d['doc_type']} {d['doc_date'] or 'undated'} {d['author'] or ''} "
+                                  f"pp. {d['first_page']}-{d['last_page']}" for d in docs]
+        lines.append("Events: " + (", ".join(f"{e['event_type']} {e['n']}" for e in evs) or "none"))
+        lines += ["Earlier references now matched by this batch:"] + [
+            f"  p. {r['n']} {r['ref_type']} {r['ref_date'] or 'undated'} -> now in the file at p. {r['first_page']}"
+            for r in matched] + (["  none"] if not matched else [])
+        lines += ["Open findings from earlier runs:"] + [f"  {f['id']} [{f['kind']}] [{f['status']}] {f['title']}"
+                                                         for f in earlier] + (["  none"] if not earlier else [])
+        return _cap("\n".join(lines))
 
     def t_finish(self, summary: str) -> tuple[str, str]:
         return "review finished", _short(summary or "finished")

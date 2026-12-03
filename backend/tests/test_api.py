@@ -139,10 +139,10 @@ def test_rule_run_records_steps_and_findings(client, case):
     assert run["status"] == "done" and run["tokens"] == 0 and run["costUsd"] == 0
 
     steps = client.get(f"/api/runs/{run_id}/steps").json()
-    assert [s["seq"] for s in steps] == list(range(1, 9))
-    assert steps[0]["tool"] == "treatment_gaps" and steps[-1]["tool"] == "store_findings"
+    assert [s["seq"] for s in steps] == list(range(1, 10))
+    assert steps[0]["tool"] == "treatment_gaps" and steps[-1]["tool"] == "resolve_findings"
     shape("AgentStep", steps[0])
-    assert [s["seq"] for s in client.get(f"/api/runs/{run_id}/steps", params={"after": 6}).json()] == [7, 8]
+    assert [s["seq"] for s in client.get(f"/api/runs/{run_id}/steps", params={"after": 6}).json()] == [7, 8, 9]
 
     found = client.get(f"/api/runs/{run_id}/findings").json()
     assert sorted(f["kind"] for f in found) == ["missing_record", "treatment_gap"]  # MRI missing as of b1

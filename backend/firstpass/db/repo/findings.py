@@ -9,17 +9,17 @@ STATUSES = {"pending", "accepted", "rejected", "unverified", "resolved"}
 
 def insert_finding(conn: Connection, *, run_id: str, claim_id: str, batch_id: str | None, kind: str, fingerprint: str,
                    title: str, rationale: str, suggested_action: str, citations: list[dict], verified: bool,
-                   supersedes_id: str | None = None) -> str:
+                   supersedes_id: str | None = None, source: str = "rules") -> str:
     """Stores a finding. `citations` are dicts with page, quote, span_start, span_end, verified (and reason when
     unverified). An unverified finding is stored as `unverified` and never shown as fact (CIT-3)."""
     fid = new_id("fnd")
     # clock_timestamp(), not now(): findings created in one transaction still sort in creation order.
     conn.execute(
         """INSERT INTO findings (id, run_id, claim_id, batch_id, kind, fingerprint, title, rationale, suggested_action,
-                                 citations, verified, status, supersedes_id, created_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())""",
+                                 citations, verified, status, supersedes_id, source, created_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())""",
         (fid, run_id, claim_id, batch_id, kind, fingerprint, title, rationale, suggested_action, Jsonb(citations),
-         verified, "pending" if verified else "unverified", supersedes_id))
+         verified, "pending" if verified else "unverified", supersedes_id, source))
     return fid
 
 

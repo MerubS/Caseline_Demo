@@ -125,8 +125,8 @@ def test_confirms_downgrades_and_creates_findings_with_gap_free_steps(env):
 
     steps = q("SELECT seq, tool FROM agent_steps WHERE run_id = %s ORDER BY seq", run_id)
     assert [s["seq"] for s in steps] == list(range(1, len(steps) + 1))
-    assert steps[0]["tool"] == "treatment_gaps" and steps[7]["tool"] == "store_findings"   # rule steps first
-    assert [s["tool"] for s in steps[8:]] == ["read_page", "confirm_finding", "mark_unverified", "create_finding", "finish"]
+    assert steps[0]["tool"] == "treatment_gaps" and steps[8]["tool"] == "resolve_findings"   # rule steps first
+    assert [s["tool"] for s in steps[9:]] == ["read_page", "confirm_finding", "mark_unverified", "create_finding", "finish"]
     assert "Claim summary" in fake.calls[0]["messages"][0]["content"][0]["text"]   # AGT-3: summary and open findings
     assert "Check: " in fake.calls[0]["messages"][0]["content"][0]["text"]
 
@@ -200,7 +200,7 @@ def test_api_starts_a_review_run_when_run_mode_is_agent(env, monkeypatch):
         run_id = res.json()["runId"]
         assert client.get(f"/api/runs/{run_id}").json()["status"] == "done"
         tools = [s["tool"] for s in client.get(f"/api/runs/{run_id}/steps").json()]
-    assert tools[:8][-1] == "store_findings" and tools[8:] == ["get_documents", "finish"]
+    assert tools[7:9] == ["store_findings", "resolve_findings"] and tools[9:] == ["get_documents", "finish"]
 
 
 def test_converse_counts_cached_input_tokens(monkeypatch):

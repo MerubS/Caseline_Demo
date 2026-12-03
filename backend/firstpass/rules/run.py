@@ -11,9 +11,34 @@ from .checks import CHECKS, Candidate, ClaimData, fingerprint
 log = logging.getLogger(__name__)
 
 RULES_VERSION = "v1"
-# A finding already raised with this fingerprint is not raised again, whatever its review state. Only a resolved
-# finding that comes back is raised anew.
-KEEP_STATUSES = {"pending", "unverified", "accepted", "rejected"}
+REVIEWED = {"accepted", "rejected"}
+# Rule-based findings the rules may resolve once the evidence for them is gone (a missing record now in the file).
+RESOLVABLE = {"pending", "unverified", "accepted"}
+
+
+def against_previous(conn: Connection, claim_id: str, fp: str, pages_: set[int]) -> tuple[str, dict | None]:
+    """How a finding detected now relates to the latest one with the same fingerprint (INC-1 to INC-3):
+
+    - "new": none before, or the last one was resolved and it is back;
+    - "supersede": it cites a page the previous one does not (new evidence); store it and supersede the old one;
+    - "reviewed": accepted or rejected by a person, same evidence: not raised again;
+    - "keep": still open with the same evidence: the old one stands.
+    Fewer pages than before counts as the same evidence: the agent may have added citations the rules never make.
+    """
+    prev = findings.latest_by_fingerprint(conn, claim_id, fp)
+    if prev is None:
+        return "new", None
+    if pages_ - {c["page"] for c in prev["citations"]}:
+        return "supersede", prev
+    if prev["status"] in REVIEWED:
+        return "reviewed", prev
+    return ("new", prev) if prev["status"] == "resolved" else ("keep", prev)
+
+
+def latest_batch(conn: Connection, claim_id: str) -> str | None:
+    row = conn.execute("SELECT id FROM batches WHERE claim_id = %s ORDER BY first_page DESC NULLS LAST, created_at DESC "
+                       "LIMIT 1", (claim_id,)).fetchone()
+    return row["id"] if row else None
 
 
 def load(conn: Connection, claim_id: str, batch_id: str | None = None) -> ClaimData:
@@ -45,16 +70,17 @@ def _verify(conn: Connection, claim_id: str, cites: list[dict], texts: dict[int,
 
 
 def store(conn: Connection, claim_id: str, batch_id: str | None, run_id: str, cands: list[Candidate]) -> list[dict]:
-    """Verifies and inserts each candidate. Returns one row per candidate for reporting: the finding id, or the
-    existing finding it matched."""
+    """Verifies and stores each candidate against the previous finding with its fingerprint (see `against_previous`).
+    Returns one row per candidate for reporting: the finding id, or the existing finding it matched."""
     texts: dict[int, str] = {}
     out = []
     for c in cands:
         fp = fingerprint(c.kind, c.key)
-        prev = findings.latest_by_fingerprint(conn, claim_id, fp)
+        page_set = {x["page"] for x in c.citations}
+        decision, prev = against_previous(conn, claim_id, fp, page_set)
         title = ("Check: " if c.confidence == "needs_judgment" else "") + c.title
-        row = {"kind": str(c.kind), "title": title, "pages": sorted({x["page"] for x in c.citations}), "fingerprint": fp}
-        if prev and prev["status"] in KEEP_STATUSES:
+        row = {"kind": str(c.kind), "title": title, "pages": sorted(page_set), "fingerprint": fp}
+        if decision in ("reviewed", "keep"):
             out.append({**row, "title": prev["title"], "finding_id": prev["id"], "verified": prev["verified"],
                         "stored": f"existing ({prev['status']})"})
             continue
@@ -63,9 +89,52 @@ def store(conn: Connection, claim_id: str, batch_id: str | None, run_id: str, ca
         fid = findings.insert_finding(conn, run_id=run_id, claim_id=claim_id, batch_id=batch_id, kind=str(c.kind),
                                       fingerprint=fp, title=title, rationale=c.rationale,
                                       suggested_action=c.suggested_action, citations=cites, verified=verified)
-        audit.log(conn, claim_id, "rules", "finding.created", "finding", fid,
-                  {"run_id": run_id, "kind": str(c.kind), "fingerprint": fp, "verified": verified})
-        out.append({**row, "finding_id": fid, "verified": verified, "stored": "new"})
+        if decision == "supersede":
+            findings.supersede(conn, prev["id"], fid)
+        audit.log(conn, claim_id, "rules", "finding.updated" if decision == "supersede" else "finding.created", "finding",
+                  fid, {"run_id": run_id, "kind": str(c.kind), "fingerprint": fp, "verified": verified,
+                        **({"supersedes": prev["id"]} if decision == "supersede" else {})})
+        out.append({**row, "finding_id": fid, "verified": verified,
+                    "stored": "updated" if decision == "supersede" else "new"})
+    return out
+
+
+def _resolving_page(conn: Connection, claim_id: str, finding: dict, through: int | None) -> int | None:
+    """The first page of the document that now satisfies a missing-record finding's reference, if any."""
+    quotes = [c["quote"] for c in finding["citations"]]
+    row = conn.execute(
+        """SELECT m.first_page FROM doc_refs r JOIN documents m ON m.id = r.matched_document_id
+           WHERE r.claim_id = %(c)s AND r.quote = ANY(%(q)s) AND (%(t)s::int IS NULL OR m.first_page <= %(t)s)
+           ORDER BY m.first_page LIMIT 1""", {"c": claim_id, "q": quotes, "t": through}).fetchone()
+    return row["first_page"] if row else None
+
+
+def resolve_findings(conn: Connection, claim_id: str, batch_id: str | None = None, detected: set[str] | None = None,
+                     run_id: str | None = None) -> list[str]:
+    """Resolves open rule-based findings the rule checks no longer detect as of `batch_id` (INC-2), recording the batch
+    and, for a missing record, the page of the document that arrived. `detected` is the set of fingerprints the checks
+    found now (computed here when not given). Agent findings are left to the agent. Returns the resolved ids."""
+    if detected is None:
+        data = load(conn, claim_id, batch_id)
+        detected = {fingerprint(c.kind, c.key) for check in CHECKS for c in check(data)}
+    through = None
+    if batch_id:
+        through = conn.execute("SELECT last_page FROM batches WHERE id = %s", (batch_id,)).fetchone()["last_page"]
+    resolved_in = batch_id or latest_batch(conn, claim_id)
+    rows = conn.execute(
+        """SELECT * FROM findings f WHERE f.claim_id = %s AND f.source = 'rules' AND f.status = ANY(%s)
+             AND NOT EXISTS (SELECT 1 FROM findings n WHERE n.supersedes_id = f.id)""",
+        (claim_id, sorted(RESOLVABLE))).fetchall()
+    out = []
+    for f in rows:
+        if f["fingerprint"] in detected:
+            continue
+        page = _resolving_page(conn, claim_id, f, through) if f["kind"] == "missing_record" else None
+        findings.set_status(conn, f["id"], "resolved", resolved_batch_id=resolved_in)
+        audit.log(conn, claim_id, "rules", "finding.resolved", "finding", f["id"],
+                  {"run_id": run_id, "batch_id": resolved_in, "previous_status": f["status"],
+                   "reason": "no longer detected by the rule checks", "evidence_page": page})
+        out.append(f["id"])
     return out
 
 
@@ -87,8 +156,14 @@ def run_rules_in(conn: Connection, claim_id: str, batch_id: str | None = None,
     t0 = time.perf_counter()
     rows = store(conn, claim_id, batch_id, run_id, cands)
     created = sum(r["stored"] == "new" for r in rows)
+    updated = sum(r["stored"] == "updated" for r in rows)
     runs.add_step(conn, run_id, "store_findings", {"summary": f"{len(rows)} candidates"},
-                  f"{created} new, {len(rows) - created} already raised", 0, round((time.perf_counter() - t0) * 1000))
+                  f"{created} new, {updated} updated, {len(rows) - created - updated} already raised", 0,
+                  round((time.perf_counter() - t0) * 1000))
+    t0 = time.perf_counter()
+    resolved = resolve_findings(conn, claim_id, batch_id, {r["fingerprint"] for r in rows}, run_id)
+    runs.add_step(conn, run_id, "resolve_findings", {"summary": "open rule findings no longer detected"},
+                  f"{len(resolved)} resolved", 0, round((time.perf_counter() - t0) * 1000))
     audit.log(conn, claim_id, "rules", "rules.done", "run", run_id,
               {"batch_id": batch_id, "candidates": len(rows), "created": created, "existing": len(rows) - created})
     if finish:
