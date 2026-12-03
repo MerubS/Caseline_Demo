@@ -57,3 +57,17 @@ def missing_records(conn: Connection, claim_id: str) -> list[MissingRecord]:
                           verified=r["verified"]),
         resolved_by=ResolvedBy(document_id=r["doc_id"], page=r["matched_page"], batch_id=r["doc_batch"]) if r["doc_id"] else None,
     ) for r in rows]
+
+
+def refs_for_rules(conn: Connection, claim_id: str, through_page: int | None = None) -> list[dict]:
+    """Reference rows for the rule checks, with the document each appears in. `matched` is as of `through_page`: a
+    reference satisfied only by a later batch still counts as unmatched then."""
+    return conn.execute(
+        """SELECT r.id, p.n AS page, r.ref_type, r.ref_date, r.ref_provider, r.quote,
+                  (m.id IS NOT NULL AND (%(t)s::int IS NULL OR m.first_page <= %(t)s)) AS matched,
+                  d.doc_type, d.doc_date, d.author AS doc_author, d.author_facility AS doc_facility
+           FROM doc_refs r JOIN pages p ON p.id = r.page_id
+           LEFT JOIN documents d ON d.id = p.document_id
+           LEFT JOIN documents m ON m.id = r.matched_document_id
+           WHERE r.claim_id = %(c)s AND p.duplicate_of IS NULL AND (%(t)s::int IS NULL OR p.n <= %(t)s)
+           ORDER BY p.n, r.id""", {"c": claim_id, "t": through_page}).fetchall()
