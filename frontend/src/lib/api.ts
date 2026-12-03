@@ -37,7 +37,12 @@ export interface Api {
 }
 
 
-const BASE = '/api';
+/** The backend's /api root. Set NEXT_PUBLIC_API_BASE=/api where the site and the API share an origin (CloudFront). */
+const BASE = (process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:8000/api').replace(/\/+$/, '');
+
+/** The API returns links as /api/... paths; make them point at BASE. */
+export const apiUrl = (path: string, base = BASE) => (path.startsWith('/api/') ? base + path.slice(4) : path);
+const withPdfUrl = (b: Batch): Batch => ({ ...b, pdfUrl: b.pdfUrl && apiUrl(b.pdfUrl) });
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
@@ -64,10 +69,11 @@ const enc = encodeURIComponent;
 
 export const httpApi: Api = {
   mode: 'http',
-  getClaim: (id) => request(`/claims/${enc(id)}`),
+  getClaim: (id) => request<Claim>(`/claims/${enc(id)}`).then((c) => ({ ...c, batches: c.batches.map(withPdfUrl) })),
   getDocuments: (id) => request(`/claims/${enc(id)}/documents`),
   getPage: (id, n) => request(`/claims/${enc(id)}/pages/${n}`),
-  getTimeline: (id) => request(`/claims/${enc(id)}/timeline`),
+  // Summaries (a QME's record review) come too; the timeline nests them under their originals.
+  getTimeline: (id) => request(`/claims/${enc(id)}/timeline?includeSummarized=true`),
   // Not in REQUIREMENTS.md section 7 yet; see frontend/README.md.
   getMissingRecords: (id) => request(`/claims/${enc(id)}/missing-records`),
   getChanges: (id, batch) => request(`/claims/${enc(id)}/changes?batch=${enc(batch)}`),
@@ -99,7 +105,7 @@ export const httpApi: Api = {
       }
     }),
   startIngest: (batchId, key) => post(`/batches/${enc(batchId)}/ingest`, undefined, { 'Idempotency-Key': key }),
-  getBatch: (batchId) => request(`/batches/${enc(batchId)}`),
+  getBatch: (batchId) => request<Batch>(`/batches/${enc(batchId)}`).then(withPdfUrl),
   listEvalRuns: () => request('/evals/runs'),
   getEvalRun: (id) => request(`/evals/runs/${enc(id)}`),
 };

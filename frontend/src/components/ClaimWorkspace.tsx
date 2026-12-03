@@ -5,7 +5,7 @@ import { CLAIM_ID } from '@/lib/config';
 import { filterFindings, findingsReducer, initialFindings, needsCheck } from '@/lib/findings';
 import { REJECT_REASONS } from '@/lib/format';
 import { parseHash, toHash, type TabId } from '@/lib/hash';
-import type { AgentStep, Citation, Finding, FindingStatus, ReviewInput, Run } from '@/lib/types';
+import type { AgentStep, Batch, Citation, Finding, FindingStatus, ReviewInput, Run } from '@/lib/types';
 import { useApi } from '@/lib/useApi';
 import { ChangesTab } from './changes/ChangesTab';
 import { ClaimHeader } from './ClaimHeader';
@@ -19,19 +19,47 @@ import { ErrorState, SkeletonRows } from './ui/States';
 import { Toasts, type ToastMessage } from './ui/Toast';
 import { Viewer, type ViewerTarget } from './viewer/Viewer';
 
-const RUN_KEY = `firstpass.run.${CLAIM_ID}`;
 const UNDO_MS = 5000;
+const TOAST_MS = 5000;
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
-
-function storage(): Storage | null {
-  try { return window.localStorage; } catch { return null; }
-}
 
 export function ClaimWorkspace() {
   const claimQ = useApi(() => api.getClaim(CLAIM_ID), []);
   const docsQ = useApi(() => api.getDocuments(CLAIM_ID), []);
   const timelineQ = useApi(() => api.getTimeline(CLAIM_ID), []);
   const missingQ = useApi(() => api.getMissingRecords(CLAIM_ID), []);
+
+  // ---- Batch progress: poll each processing batch every second until it is done or failed ----
+  const [liveBatches, setLiveBatches] = useState<Record<string, Batch>>({});
+  useEffect(() => setLiveBatches({}), [claimQ.data]);
+  const claim = useMemo(
+    () => claimQ.data && { ...claimQ.data, batches: claimQ.data.batches.map((b) => liveBatches[b.id] ?? b) },
+    [claimQ.data, liveBatches]);
+  const processing = (claim?.batches ?? []).filter((b) => b.status === 'processing').map((b) => b.id).join(',');
+  const { reload: reloadClaim } = claimQ;
+  const { reload: reloadDocs } = docsQ;
+  const { reload: reloadTimeline } = timelineQ;
+  const { reload: reloadMissing } = missingQ;
+  useEffect(() => {
+    if (!processing) return;
+    let busy = false;
+    const t = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const now = await Promise.all(processing.split(',').map((id) => api.getBatch(id)));
+        setLiveBatches((m) => ({ ...m, ...Object.fromEntries(now.map((b) => [b.id, b])) }));
+        if (now.every((b) => b.status === 'done' || b.status === 'failed')) {
+          reloadClaim(); reloadDocs(); reloadTimeline(); reloadMissing(); // the new pages, events and references
+        }
+      } catch {
+        // A missed poll is retried on the next tick.
+      } finally {
+        busy = false;
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [processing, reloadClaim, reloadDocs, reloadTimeline, reloadMissing]);
 
   // ---- Tab and selected finding live in the URL hash ----
   const [nav, setNav] = useState<{ tab: TabId; findingId: string | null }>({ tab: 'findings', findingId: null });
@@ -51,12 +79,12 @@ export function ClaimWorkspace() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastSeq = useRef(0);
   const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
-  const toast = useCallback((t: Omit<ToastMessage, 'id'>, ms = UNDO_MS) => {
+  /** Info toasts close by themselves after `ms` (0: never); error toasts stay until closed. */
+  const toast = useCallback((t: Omit<ToastMessage, 'id' | 'ms'>, ms = TOAST_MS) => {
     const id = ++toastSeq.current;
-    setToasts((all) => [...all.slice(-2), { ...t, id }]);
-    setTimeout(() => dismiss(id), ms);
+    setToasts((all) => [...all.slice(-2), { ...t, id, ms: t.tone === 'error' || !ms ? undefined : ms }]);
     return id;
-  }, [dismiss]);
+  }, []);
 
   // ---- Run, trace and findings ----
   const [run, setRun] = useState<Run | null>(null);
@@ -84,14 +112,20 @@ export function ClaimWorkspace() {
     }
   }, []);
 
-  // Reopen the last run for this claim (kept in this browser only).
+  // Reopen the claim's latest run once the claim has loaded, so a refresh keeps findings and the trace.
+  const latestRunId = claimQ.data?.latestRunId;
+  const claimLoaded = !!claimQ.data;
+  const restored = useRef(false);
   useEffect(() => {
-    const id = storage()?.getItem(RUN_KEY);
-    if (!id) { setRestoring(false); return; }
-    loadRun(id)
-      .catch(() => { storage()?.removeItem(RUN_KEY); setRun(null); setRunError(null); })
-      .finally(() => setRestoring(false));
-  }, [loadRun]);
+    if (!claimLoaded || restored.current) return;
+    restored.current = true;
+    if (!latestRunId) { setRestoring(false); return; }
+    loadRun(latestRunId).catch(() => undefined).finally(() => setRestoring(false));
+  }, [claimLoaded, latestRunId, loadRun]);
+  const retryRun = () => {
+    const id = run?.id ?? latestRunId;
+    if (id) loadRun(id).catch(() => undefined);
+  };
 
   // Poll every second while the run is going.
   useEffect(() => {
@@ -123,7 +157,6 @@ export function ClaimWorkspace() {
   const startRun = async () => {
     try {
       const r = await api.startRun(CLAIM_ID);
-      storage()?.setItem(RUN_KEY, r.id);
       setRun(r);
       setSteps([]);
       dispatch({ type: 'load', findings: [] });
@@ -167,7 +200,7 @@ export function ClaimWorkspace() {
     commit(); // send any earlier decision first
     dispatch({ type: 'review', id, input });
     const label = input.decision === 'accepted' ? 'Accepted' : `Rejected: ${REJECT_REASONS.find((r) => r.value === input.reason)?.label ?? 'no reason'}`;
-    const toastId = toast({ text: label, onUndo: undo }, UNDO_MS + 500);
+    const toastId = toast({ text: label, onUndo: undo }, 0); // closed by commit or undo
     pendingRef.current = { id, input, prevStatus: f.status, timer: window.setTimeout(commit, UNDO_MS), toastId };
   }, [commit, toast, undo]);
 
@@ -209,7 +242,6 @@ export function ClaimWorkspace() {
 
   const [addOpen, setAddOpen] = useState(false);
 
-  const claim = claimQ.data;
   const visibleCount = useMemo(() => filterFindings(findings.items, 'all', null).length, [findings.items]);
   const tabs: TabDef[] = [
     { id: 'findings', label: 'Findings', count: run ? visibleCount : undefined },
@@ -242,7 +274,7 @@ export function ClaimWorkspace() {
                 runState={restoring ? 'running' : runState}
                 loading={findingsLoading || restoring}
                 error={runError && !running ? runError : null}
-                onRetry={() => run && loadRun(run.id).catch(() => undefined)}
+                onRetry={retryRun}
                 selectedId={selectedId}
                 onSelect={(id) => navigate('findings', id)}
                 active={active}
@@ -281,7 +313,7 @@ export function ClaimWorkspace() {
               }} />
             )}
             {nav.tab === 'trace' && (
-              <TraceTab run={run} steps={steps} error={runError} onRetry={() => run && loadRun(run.id).catch(() => undefined)} />
+              <TraceTab run={run} steps={steps} error={runError} onRetry={retryRun} />
             )}
           </div>
         </div>
