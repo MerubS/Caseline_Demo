@@ -233,3 +233,5 @@ ALTER TABLE doc_refs ADD COLUMN IF NOT EXISTS verify_reason text;
 CREATE INDEX IF NOT EXISTS events_page ON events (page_id);
 CREATE INDEX IF NOT EXISTS doc_refs_page ON doc_refs (page_id);
 CREATE INDEX IF NOT EXISTS chunks_page ON chunks (page_id);
+-- Repeat review (INC-1): who raised a finding. Rule-based findings are resolved by the rules; agent findings by the agent.
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'rules';

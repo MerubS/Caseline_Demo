@@ -9,18 +9,29 @@ STATUSES = {"pending", "accepted", "rejected", "unverified", "resolved"}
 
 def insert_finding(conn: Connection, *, run_id: str, claim_id: str, batch_id: str | None, kind: str, fingerprint: str,
                    title: str, rationale: str, suggested_action: str, citations: list[dict], verified: bool,
-                   supersedes_id: str | None = None) -> str:
+                   supersedes_id: str | None = None, source: str = "rules") -> str:
     """Stores a finding. `citations` are dicts with page, quote, span_start, span_end, verified (and reason when
     unverified). An unverified finding is stored as `unverified` and never shown as fact (CIT-3)."""
     fid = new_id("fnd")
     # clock_timestamp(), not now(): findings created in one transaction still sort in creation order.
     conn.execute(
         """INSERT INTO findings (id, run_id, claim_id, batch_id, kind, fingerprint, title, rationale, suggested_action,
-                                 citations, verified, status, supersedes_id, created_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())""",
+                                 citations, verified, status, supersedes_id, source, created_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, clock_timestamp())""",
         (fid, run_id, claim_id, batch_id, kind, fingerprint, title, rationale, suggested_action, Jsonb(citations),
-         verified, "pending" if verified else "unverified", supersedes_id))
+         verified, "pending" if verified else "unverified", supersedes_id, source))
     return fid
+
+
+def update_finding(conn: Connection, finding_id: str, *, title: str, rationale: str, suggested_action: str,
+                   citations: list[dict], verified: bool, status: str) -> None:
+    """Rewrites a finding the review agent confirmed or downgraded. Kind and fingerprint never change."""
+    if status not in STATUSES:
+        raise ValueError(f"unknown finding status {status!r}")
+    conn.execute(
+        """UPDATE findings SET title = %s, rationale = %s, suggested_action = %s, citations = %s, verified = %s,
+                  status = %s WHERE id = %s""",
+        (title, rationale, suggested_action, Jsonb(citations), verified, status, finding_id))
 
 
 def to_finding(r: dict) -> Finding:
@@ -33,6 +44,16 @@ def findings_for_run(conn: Connection, run_id: str, kind: str | None = None, sta
     rows = conn.execute(
         """SELECT * FROM findings WHERE run_id = %s AND (%s::text IS NULL OR kind = %s) AND (%s::text IS NULL OR status = %s)
            ORDER BY created_at, id""", (run_id, kind, kind, status, status)).fetchall()
+    return [to_finding(r) for r in rows]
+
+
+def current_findings(conn: Connection, claim_id: str, kind: str | None = None, status: str | None = None) -> list[Finding]:
+    """The claim's findings that no later finding supersedes, oldest first, from every run so far."""
+    rows = conn.execute(
+        """SELECT * FROM findings f WHERE f.claim_id = %(c)s
+             AND NOT EXISTS (SELECT 1 FROM findings n WHERE n.supersedes_id = f.id)
+             AND (%(k)s::text IS NULL OR f.kind = %(k)s) AND (%(s)s::text IS NULL OR f.status = %(s)s)
+           ORDER BY f.created_at, f.id""", {"c": claim_id, "k": kind, "s": status}).fetchall()
     return [to_finding(r) for r in rows]
 
 

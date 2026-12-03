@@ -16,6 +16,16 @@ from firstpass import db
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
 
+@pytest.fixture(autouse=True)
+def default_providers(monkeypatch):
+    """Tests use fake clients for the default providers; a developer's backend/.env must not switch them."""
+    from firstpass import config
+
+    for name, value in (("LLM_PROVIDER", "bedrock"), ("EMBED_PROVIDER", "bedrock"), ("OPENAI_BASE_URL", ""),
+                        ("EMBED_BASE_URL", ""), ("EMBED_SEND_DIMENSIONS", False), ("EMBED_DIMENSIONS", 1024)):
+        monkeypatch.setattr(config, name, value)
+
+
 def url_with_schema(url: str, schema: str) -> str:
     sep = "&" if "?" in url else "?"
     return f"{url}{sep}options={quote(f'-c search_path={schema},public')}"

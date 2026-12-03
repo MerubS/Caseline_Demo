@@ -72,3 +72,15 @@ def timeline(conn: Connection, claim_id: str, provider: str | None = None, doc_t
 def events_by_ids(conn: Connection, ids: list[str]) -> list[TimelineEvent]:
     rows = conn.execute(_SELECT + " WHERE e.id = ANY(%s) ORDER BY e.service_date NULLS LAST, p.n, e.id", (ids,)).fetchall()
     return [_to_event(r) for r in rows]
+
+
+def events_for_rules(conn: Connection, claim_id: str, through_page: int | None = None) -> list[dict]:
+    """Event rows for the rule checks: no duplicate pages, optionally only pages up to `through_page` (as of a batch).
+    Includes quotes; never log them."""
+    return conn.execute(
+        """SELECT e.id, p.n AS page, coalesce(e.document_id, p.document_id) AS document_id, d.doc_type, e.service_date,
+                  e.event_type, e.provenance, e.provider, e.body_part, e.treatment, e.work_status, e.summary, e.quote
+           FROM events e JOIN pages p ON p.id = e.page_id
+           LEFT JOIN documents d ON d.id = coalesce(e.document_id, p.document_id)
+           WHERE e.claim_id = %(c)s AND p.duplicate_of IS NULL AND (%(t)s::int IS NULL OR p.n <= %(t)s)
+           ORDER BY e.service_date NULLS LAST, p.n, e.id""", {"c": claim_id, "t": through_page}).fetchall()

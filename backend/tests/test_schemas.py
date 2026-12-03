@@ -12,7 +12,7 @@ BATCH = s.Batch(id="b1", label="Batch 1", received=date(2026, 6, 24), first_page
 SAMPLES = {
     "Batch": BATCH,
     "Claim": s.Claim(id="file_a", title="T", claimant="C", claim_number="N", adj_number="A", injury_date=date(2026, 2, 9),
-                     body_parts=["lumbar spine"], batches=[BATCH], pages_total=42),
+                     body_parts=["lumbar spine"], batches=[BATCH], pages_total=42, latest_run_id="run_1"),
     "DocumentInfo": s.DocumentInfo(id="d1", batch_id="b1", doc_type="pr2", date=date(2026, 4, 2), author="x",
                                    first_page=16, last_page=17, duplicate_of=None),
     "PageInfo": s.PageInfo(n=17, batch_id="b1", page_in_batch=17, document_id="d1", text="t", scanned=False),

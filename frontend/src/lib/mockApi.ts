@@ -134,7 +134,7 @@ export const mockApi: Api = {
   async getClaim(id) {
     await wait();
     if (id !== fixture.claim.id) throw new ApiError('Claim not found', 404, 'not_found');
-    return clone(fixture.claim);
+    return { ...clone(fixture.claim), latestRunId: runCounter ? `run-${runCounter}` : null };
   },
   async getDocuments() { await wait(); return clone(fixture.documents); },
   async getPage(_id, n) {

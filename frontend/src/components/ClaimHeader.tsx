@@ -1,13 +1,10 @@
-import { fmtDate } from '@/lib/format';
+import { batchPages, batchStatusLabel, fmtDate } from '@/lib/format';
 import type { Batch, Claim } from '@/lib/types';
 import { Tag } from './ui/Badges';
 import { Button } from './ui/Button';
 
 const BATCH_TONE: Record<Batch['status'], 'ok' | 'accent' | 'neutral' | 'bad'> = {
   done: 'ok', processing: 'accent', pending: 'neutral', failed: 'bad',
-};
-const BATCH_STATUS: Record<Batch['status'], string> = {
-  done: 'Read', processing: 'Reading', pending: 'Waiting', failed: 'Failed',
 };
 
 interface Props { claim: Claim; running: boolean; onAddRecords: () => void; onRun: () => void }
@@ -43,14 +40,11 @@ export function ClaimHeader({ claim, running, onAddRecords, onRun }: Props) {
       </div>
       <ul className="mt-2 flex flex-wrap gap-2" aria-label="Batches">
         {claim.batches.map((b, i) => {
-          const pages = b.lastPage - b.firstPage + 1;
+          const pages = batchPages(b);
           return (
             <li key={b.id} title={b.label} className="flex items-center gap-2 rounded-md border border-line bg-subtle px-2 py-1 tabular">
-              <span>Batch {i + 1} · {pages} pages · received {fmtDate(b.received)}</span>
-              <Tag tone={BATCH_TONE[b.status]}>
-                {b.status === 'processing' ? `${BATCH_STATUS[b.status]} ${b.pagesDone} of ${pages}` : BATCH_STATUS[b.status]}
-                {b.pagesFailed > 0 && ` · ${b.pagesFailed} failed`}
-              </Tag>
+              <span>Batch {i + 1}{pages !== null && ` · ${pages} pages`} · received {fmtDate(b.received)}</span>
+              <Tag tone={BATCH_TONE[b.status]}>{batchStatusLabel(b)}</Tag>
             </li>
           );
         })}

@@ -82,6 +82,7 @@ export function buildFixture(key, facts, opts = {}) {
     injuryDate: String(facts.case.date_of_injury),
     bodyParts: facts.case.body_parts,
     pagesTotal: key.pages_total,
+    latestRunId: null,
     batches: key.batches.map((b) => ({
       id: b.id,
       label: b.label,

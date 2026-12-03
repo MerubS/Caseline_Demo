@@ -1,4 +1,4 @@
-import type { DocType, FindingKind, FindingStatus, RejectReason, WorkStatus } from './types';
+import type { Batch, DocType, FindingKind, FindingStatus, RejectReason, WorkStatus } from './types';
 
 /** ISO date (YYYY-MM-DD or a full timestamp) to MM/DD/YYYY, without time zone shifts. */
 export function fmtDate(iso: string | null | undefined): string {
@@ -25,6 +25,23 @@ export function fmtDuration(ms: number): string {
 
 export const fmtInt = (n: number) => n.toLocaleString('en-US');
 export const fmtUsd = (n: number) => `$${n.toFixed(2)}`;
+
+/** Pages in a batch, or null before ingest has numbered them (the API sends no page range until then). */
+export function batchPages(b: Batch): number | null {
+  return b.firstPage && b.lastPage ? b.lastPage - b.firstPage + 1 : null;
+}
+
+/** The one label for a batch's ingest status, wherever a batch is shown. */
+export function batchStatusLabel(b: Batch): string {
+  const total = batchPages(b);
+  const failed = b.pagesFailed > 0 ? ` · ${fmtInt(b.pagesFailed)} failed` : '';
+  switch (b.status) {
+    case 'pending': return 'Waiting to read';
+    case 'processing': return `Reading ${fmtInt(b.pagesDone + b.pagesFailed)}${total ? ` of ${fmtInt(total)}` : ''} pages${failed}`;
+    case 'done': return `Ready${failed}`;
+    case 'failed': return `Could not be read${failed}`;
+  }
+}
 
 export const KIND_LABEL: Record<FindingKind, string> = {
   inconsistency: 'Inconsistency',

@@ -34,7 +34,7 @@ class Batch(ApiModel):
     status: Literal["pending", "processing", "done", "failed"]
     pages_done: int
     pages_failed: int
-    # shortcut: the stored pdf_key; the API layer swaps in a signed URL when endpoints land.
+    # The stored pdf_key here; the API swaps in /api/batches/{id}/pdf.
     pdf_url: str
     failed_pages: list[FailedPage] | None = None
 
@@ -49,6 +49,7 @@ class Claim(ApiModel):
     body_parts: list[str]
     batches: list[Batch]
     pages_total: int
+    latest_run_id: str | None = None
 
 
 class DocumentInfo(ApiModel):

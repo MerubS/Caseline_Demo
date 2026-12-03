@@ -102,6 +102,48 @@ class TextractOcr:
         return parse_textract(client().detect_document_text(Document={"Bytes": png}))
 
 
+def tesseract_lines(data: dict, width: int, height: int) -> list[OcrLine]:
+    """pytesseract.image_to_data(output_type=DICT) -> lines, in reading order. Words are grouped by
+    (block, paragraph, line); confidence is the mean word confidence (0-1); boxes are normalized 0-1."""
+    lines: dict[tuple, list[int]] = {}
+    for i, word in enumerate(data["text"]):
+        if int(data["level"][i]) == 5 and str(word).strip() and float(data["conf"][i]) >= 0:
+            lines.setdefault((data["block_num"][i], data["par_num"][i], data["line_num"][i]), []).append(i)
+    out = []
+    for idx in lines.values():
+        left = min(data["left"][i] for i in idx)
+        top = min(data["top"][i] for i in idx)
+        right = max(data["left"][i] + data["width"][i] for i in idx)
+        bottom = max(data["top"][i] + data["height"][i] for i in idx)
+        out.append(OcrLine(text=" ".join(str(data["text"][i]).strip() for i in idx),
+                           confidence=sum(float(data["conf"][i]) for i in idx) / len(idx) / 100,
+                           bbox=(left / width, top / height, (right - left) / width, (bottom - top) / height)))
+    return out
+
+
+class TesseractOcr:
+    """Local OCR with Tesseract (no cloud account). Needs the tesseract binary; TESSERACT_CMD points at it on Windows."""
+    name = "tesseract"
+
+    def __init__(self) -> None:
+        import pytesseract
+
+        if config.TESSERACT_CMD:
+            pytesseract.pytesseract.tesseract_cmd = config.TESSERACT_CMD
+        self._tess = pytesseract
+        self.calls = 0
+        self._lock = threading.Lock()
+
+    def ocr_image(self, png: bytes) -> list[OcrLine]:
+        from PIL import Image
+
+        with self._lock:
+            self.calls += 1
+        img = Image.open(io.BytesIO(png))
+        data = self._tess.image_to_data(img, output_type=self._tess.Output.DICT)
+        return tesseract_lines(data, img.width, img.height)
+
+
 class FakeOcr:
     """Returns preset lines, or the result of a function of the image bytes. For tests and offline runs."""
     name = "fake"
@@ -151,15 +193,17 @@ class CachedOcr:
 
 
 def get_provider() -> OcrProvider | None:
-    """From config.OCR_PROVIDER: textract | fake | none. None means image pages come back as failed."""
+    """From config.OCR_PROVIDER: textract | tesseract | fake | none. None means image pages come back as failed."""
     kind = config.OCR_PROVIDER.lower()
     if kind == "none":
         return None
     if kind == "textract":
         return CachedOcr(TextractOcr(), config.OCR_CACHE_DIR)
+    if kind == "tesseract":
+        return CachedOcr(TesseractOcr(), config.OCR_CACHE_DIR)
     if kind == "fake":
         return CachedOcr(FakeOcr(), config.OCR_CACHE_DIR)
-    raise ValueError(f"unknown OCR_PROVIDER {config.OCR_PROVIDER!r} (textract | fake | none)")
+    raise ValueError(f"unknown OCR_PROVIDER {config.OCR_PROVIDER!r} (textract | tesseract | fake | none)")
 
 
 # ---------- pages ----------

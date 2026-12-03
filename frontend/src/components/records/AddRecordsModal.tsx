@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '@/lib/api';
-import { fmtInt, fmtPage } from '@/lib/format';
+import { api, ApiError } from '@/lib/api';
+import { batchPages, batchStatusLabel, fmtPage } from '@/lib/format';
 import type { Batch } from '@/lib/types';
 import { Button } from '../ui/Button';
 
@@ -17,7 +17,7 @@ export function AddRecordsModal({ claimId, nextBatchNo, onClose, onIngested }: P
   const [label, setLabel] = useState(`Batch ${nextBatchNo}`);
   const [rows, setRows] = useState<FileRow[]>([]);
   const [drag, setDrag] = useState(false);
-  const [phase, setPhase] = useState<'pick' | 'uploading' | 'ingesting' | 'done' | 'error'>('pick');
+  const [phase, setPhase] = useState<'pick' | 'uploading' | 'ingesting' | 'done' | 'error' | 'unavailable'>('pick');
   const [batches, setBatches] = useState<Batch[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const alive = useRef(true);
@@ -67,8 +67,12 @@ export function AddRecordsModal({ claimId, nextBatchNo, onClose, onIngested }: P
       onIngested();
     } catch (e) {
       if (!alive.current) return;
-      setPhase('error');
-      setMessage(e instanceof Error ? e.message : 'Upload failed.');
+      // 501: this server cannot take uploads at all, so "Try again" would not help.
+      const unavailable = e instanceof ApiError && e.status === 501;
+      setPhase(unavailable ? 'unavailable' : 'error');
+      setMessage(unavailable
+        ? `This server does not accept uploads yet. ${e.message} New batches are added on the server with python -m firstpass.ingest.`
+        : e instanceof Error ? e.message : 'Upload failed.');
     }
   }
 
@@ -128,15 +132,13 @@ export function AddRecordsModal({ claimId, nextBatchNo, onClose, onIngested }: P
 
         <div aria-live="polite">
           {(phase === 'ingesting' || phase === 'done') && batches.map((b) => {
-            const total = b.lastPage - b.firstPage + 1;
+            const total = batchPages(b);
             return (
               <div key={b.id} className="rounded-md border border-line bg-subtle px-3 py-2">
-                <p className="tabular">
-                  {b.status === 'done' ? 'Ingest finished: ' : 'Reading pages: '}
-                  {fmtInt(b.pagesDone)} of {fmtInt(total)} pages
-                  {b.pagesFailed > 0 && <span className="text-bad"> · {b.pagesFailed} failed</span>}
-                </p>
-                <progress value={b.pagesDone + b.pagesFailed} max={total} aria-label="Ingest progress" className="mt-1 h-1.5 w-full accent-accent" />
+                <p className={`tabular ${b.status === 'failed' ? 'text-bad' : ''}`}>{batchStatusLabel(b)}</p>
+                {total !== null && (
+                  <progress value={b.pagesDone + b.pagesFailed} max={total} aria-label="Ingest progress" className="mt-1 h-1.5 w-full accent-accent" />
+                )}
                 {!!b.failedPages?.length && (
                   <ul className="mt-1 text-label text-bad">
                     {b.failedPages.map((f) => <li key={f.page}><span className="tabular">{fmtPage(f.page)}</span>: {f.reason}</li>)}

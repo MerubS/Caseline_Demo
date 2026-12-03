@@ -39,3 +39,11 @@ def list_documents(conn: Connection, claim_id: str) -> list[DocumentInfo]:
                          first_page=r["first_page"], last_page=r["last_page"],
                          duplicate_of=r["duplicate_of_document_id"] or (r["dup_doc"] if r["all_dup"] else None))
             for r in rows]
+
+
+def documents_for_rules(conn: Connection, claim_id: str, through_page: int | None = None) -> list[dict]:
+    """Documents in the file (not rescanned duplicates), optionally only those up to `through_page`."""
+    return conn.execute(
+        """SELECT id, doc_type, doc_date, author, author_facility, first_page FROM documents
+           WHERE claim_id = %(c)s AND duplicate_of_document_id IS NULL AND (%(t)s::int IS NULL OR first_page <= %(t)s)
+           ORDER BY first_page""", {"c": claim_id, "t": through_page}).fetchall()
