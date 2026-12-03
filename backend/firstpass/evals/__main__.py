@@ -23,6 +23,7 @@ SHOWN = ["event_recall", "event_precision", "summary_link_accuracy", "reference_
          "reference_resolution_accuracy", "duplicate_recall", "duplicate_precision", "duplicate_rate", "unverified_rate",
          "finding_recall", "finding_precision", "missing_recall", "citation_accuracy", "ocr_quote_recall", "tokens",
          "cost_per_file", "cost_per_60_pages", "minutes_per_file", "failed_pages"]
+ITERATION_LOG = "## Iteration log"
 HISTORY = ["event_recall", "event_precision", "finding_recall", "missing_recall", "citation_accuracy", "duplicate_rate",
            "cost_per_60_pages", "minutes_per_file"]
 
@@ -41,7 +42,7 @@ def _target(metric: str) -> str:
     if metric not in TARGETS:
         return ""
     op, t = TARGETS[metric]
-    return f"{'â‰¥' if op == '>=' else 'â‰¤'} {_fmt(metric, t)}"
+    return f"{'≥' if op == '>=' else '≤'} {_fmt(metric, t)}"
 
 
 def _rows(metrics: dict) -> list[tuple[str, str, str, str]]:
@@ -108,7 +109,7 @@ def report(out: Path) -> None:
                   "| | target | " + " | ".join(_target(k) for k in HISTORY) + " |"]
         for r in runs:
             lines.append(f"| {r.at:%Y-%m-%d %H:%M} | {r.config.get('label', '')} | "
-                         + " | ".join(_fmt(k, r.metrics[k]) if k in r.metrics else "â€”" for k in HISTORY) + " |")
+                         + " | ".join(_fmt(k, r.metrics[k]) if k in r.metrics else "—" for k in HISTORY) + " |")
         last = runs[-1]
         cfg = last.config
         lines += ["", f"## Latest run: {cfg.get('label', '')} ({last.at:%Y-%m-%d %H:%M})", "",
@@ -129,10 +130,14 @@ def report(out: Path) -> None:
                 why = m.get("reason", "")
                 if "present_in_text" in m:
                     why += " (quote is in the page text)" if m["present_in_text"] else " (quote is not in the page text: OCR)"
-                lines.append(f"| {m.get('kind', '')} | {m.get('page') or ''} | {m.get('expected') or 'â€”'} | "
+                lines.append(f"| {m.get('kind', '')} | {m.get('page') or ''} | {m.get('expected') or '—'} | "
                              f"{m.get('produced') if m.get('kind') == 'extra' else why} |")
             if len(items) > 20:
-                lines.append(f"| | | â€¦ {len(items) - 20} more | |")
+                lines.append(f"| | | … {len(items) - 20} more | |")
+    # The hand-written iteration log (change, hypothesis, before and after) survives regeneration.
+    log = out.read_text(encoding="utf-8").partition(ITERATION_LOG)[2] if out.exists() else ""
+    if log:
+        lines += ["", ITERATION_LOG + log.rstrip("\n")]
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -141,9 +146,14 @@ def run_case(case: str, label: str) -> int:
     """Reset the claim, ingest every batch, run the rules, score and save."""
     from ..db.seed import seed
     from ..ingest.pipeline import ingest_batch
+    from ..llm.__main__ import check as provider_check
     from ..rules import run_rules
     from ..synthetic.casefacts import load
 
+    # Every provider must answer before the claim is reset, or a failed run wipes good data (expired credentials).
+    if provider_check() != 0:
+        print("provider check failed; nothing was reset or saved", file=sys.stderr)
+        return 2
     d = case_dir(case)
     facts = d / "case_facts.yaml"
     seeded = seed(facts)
@@ -157,7 +167,12 @@ def run_case(case: str, label: str) -> int:
             print(f"{pdf} not found; run `make render` first", file=sys.stderr)
             return 2
         print(f"ingesting {b} ...", flush=True)
-        ingest_batch(claim_id, batch_id, pdf.read_bytes(), force=True)
+        stats = ingest_batch(claim_id, batch_id, pdf.read_bytes(), force=True)
+        if not stats.get("events", {}).get("total"):
+            # Providers failing mid-run look like a pipeline that found nothing; do not record that as a result.
+            print(f"{b}: no events extracted (extraction failures: {stats.get('extract_failures')}); not scored or saved",
+                  file=sys.stderr)
+            return 1
     run_id = run_rules(claim_id)
     result, cfg, run_id = score_case(case, run_id)
     print_result(result, run_id)

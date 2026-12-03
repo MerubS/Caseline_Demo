@@ -105,7 +105,8 @@ def run_config(case: str, label: str, run_id: str | None, stored: Stored) -> dic
         "embed_model": ", ".join(m for m in models if "embed" in m) or None,
         "prompt_version": ", ".join(pv) or None,
         "threshold": config.CITATION_MATCH_THRESHOLD,
-        "near_dup_min_score": config.NEAR_DUP_MIN_SCORE, "chunk_size": config.CHUNK_SIZE,
+        "near_dup_min_score": config.NEAR_DUP_MIN_SCORE, "near_dup_dated_min_score": config.NEAR_DUP_DATED_MIN_SCORE,
+        "chunk_size": config.CHUNK_SIZE,
         "chunk_overlap": config.CHUNK_OVERLAP, "treatment_gap_days": config.TREATMENT_GAP_DAYS,
         "ur_window_days": config.UR_WINDOW_DAYS, "unpriced_models": stored.usage.get("unpriced", []),
     }

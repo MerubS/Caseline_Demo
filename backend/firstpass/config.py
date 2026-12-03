@@ -75,6 +75,7 @@ EMBED_WORKERS = int(_num("EMBED_WORKERS", 2 if _LOCAL_MODELS else 4))
 # Near-duplicate pages (ING-6): fuzz.ratio on normalized text at least this, lengths within this fraction of each
 # other, and the same dates in the same order (see ingest/dedupe.py for why).
 NEAR_DUP_MIN_SCORE = _num("NEAR_DUP_MIN_SCORE", 88)
+NEAR_DUP_DATED_MIN_SCORE = _num("NEAR_DUP_DATED_MIN_SCORE", 80)  # when two or more dates on both pages all agree
 NEAR_DUP_MAX_LEN_DIFF = _num("NEAR_DUP_MAX_LEN_DIFF", 0.15)
 
 # Agent limits (AGT-6)

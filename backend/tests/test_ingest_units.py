@@ -1,4 +1,6 @@
 """Pure parts of ingest: near-duplicate rule and chunking (no database)."""
+from rapidfuzz import fuzz
+
 from firstpass.ingest.chunking import chunk_text
 from firstpass.ingest.dedupe import near_duplicate_score, prepare
 
@@ -39,6 +41,46 @@ def test_mentioning_an_earlier_visit_date_does_not_make_a_duplicate():
 
 def test_very_different_lengths_are_not_duplicates():
     assert score(A, A + "\n" + "Additional history paragraph. " * 20) is None
+
+
+FIRST_PAGE_BODY = (
+    "Westbrook Occupational Clinic Riverside CA. Primary treating physician's progress report. Employee A. Person. "
+    "Employer Example Logistics LLC. Claims administrator Example Claims Services. Body part lumbar spine. "
+    "Reason for report periodic report, change in treatment plan. Subjective: worsening left leg numbness since "
+    "last visit. Objective: examination of the lumbar spine performed at this visit. Page 1 of 2.")
+OCR_SWAPS = {"m": "rn", "l": "1", "o": "0", "e": "c", "a": "o", "i": "l", "s": "5", "t": "f"}
+
+
+def misread(text: str, every: int = 3) -> str:
+    """Misreads every n-th confusable letter, as OCR of a skewed, noisy scan does. Digits are left alone."""
+    out, k = [], 0
+    for ch in text:
+        if ch in OCR_SWAPS:
+            k += 1
+            if k % every == 0:
+                out.append(OCR_SWAPS[ch])
+                continue
+        out.append(ch)
+    return "".join(out)
+
+
+def test_rescanned_first_page_with_heavy_ocr_noise_is_a_duplicate_when_every_date_agrees():
+    page = f"DOB 04/17/1988 Date of injury 02/09/2026 Date of examination 03/18/2026. {FIRST_PAGE_BODY}"
+    rescan = misread(page) + " PRODUCED BY CUSTODIAN 07/08/2026"
+    assert 80 <= fuzz.ratio(prepare(rescan)[0], prepare(page)[0]) < 88  # below the plain bar; the dates carry it
+    assert score(rescan, page) is not None
+
+
+def test_notes_on_the_same_form_a_week_apart_are_not_duplicates():
+    note = "Daily treatment note. Patient: A. Person DOB: 04/17/1988 Date: {d} Visit {v}. Pain 5/10. Therapist {d}"
+    assert score(note.format(d="03/17/2026", v=5), note.format(d="03/10/2026", v=5)) is None  # one digit apart
+
+
+def test_the_lower_bar_needs_two_dates():
+    page = f"Date of examination 03/18/2026. {FIRST_PAGE_BODY}"
+    rescan = misread(page)
+    assert 80 <= fuzz.ratio(prepare(rescan)[0], prepare(page)[0]) < 88
+    assert score(rescan, page) is None
 
 
 def test_chunks_overlap_and_cut_at_words():
