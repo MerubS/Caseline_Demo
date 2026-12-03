@@ -5,6 +5,7 @@ description = "First-pass reviewer for California workers' compensation claim fi
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
+  "uvicorn>=0.30",
   "pydantic>=2.8",
   "pypdf>=5.0",
   "rapidfuzz>=3.9",

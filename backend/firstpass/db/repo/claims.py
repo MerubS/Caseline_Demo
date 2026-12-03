@@ -21,10 +21,12 @@ def _to_claim(conn: Connection, row: dict) -> Claim:
     bs = batches.batches_for_claim(conn, row["id"])
     pages = conn.execute("SELECT count(*) AS n FROM pages WHERE claim_id = %s", (row["id"],)).fetchone()["n"]
     planned = max((b.last_page or 0 for b in bs), default=0)
+    latest = conn.execute("SELECT id FROM runs WHERE claim_id = %s ORDER BY started_at DESC, id DESC LIMIT 1",
+                          (row["id"],)).fetchone()
     return Claim(id=row["id"], title=row["title"] or row["name"], claimant=row["claimant"] or "",
                  claim_number=row["claim_number"] or "", adj_number=row["adj_number"] or "",
                  injury_date=row["injury_date"], body_parts=row["body_parts"], batches=bs,
-                 pages_total=max(pages, planned))
+                 pages_total=max(pages, planned), latest_run_id=latest["id"] if latest else None)
 
 
 def get_claim(conn: Connection, claim_id: str) -> Claim | None:

@@ -328,7 +328,3 @@ def mechanism_candidates(data: ClaimData) -> list[Candidate]:
 
 CHECKS = (treatment_gaps, missing_records, requests_without_ur, work_status_conflicts, payment_conflicts,
           prior_injury_candidates, mechanism_candidates)
-
-
-def all_candidates(data: ClaimData) -> list[Candidate]:
-    return [c for check in CHECKS for c in check(data)]

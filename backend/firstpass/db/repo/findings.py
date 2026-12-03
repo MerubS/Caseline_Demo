@@ -36,6 +36,16 @@ def findings_for_run(conn: Connection, run_id: str, kind: str | None = None, sta
     return [to_finding(r) for r in rows]
 
 
+def current_findings(conn: Connection, claim_id: str, kind: str | None = None, status: str | None = None) -> list[Finding]:
+    """The claim's findings that no later finding supersedes, oldest first, from every run so far."""
+    rows = conn.execute(
+        """SELECT * FROM findings f WHERE f.claim_id = %(c)s
+             AND NOT EXISTS (SELECT 1 FROM findings n WHERE n.supersedes_id = f.id)
+             AND (%(k)s::text IS NULL OR f.kind = %(k)s) AND (%(s)s::text IS NULL OR f.status = %(s)s)
+           ORDER BY f.created_at, f.id""", {"c": claim_id, "k": kind, "s": status}).fetchall()
+    return [to_finding(r) for r in rows]
+
+
 def get_finding(conn: Connection, finding_id: str) -> dict | None:
     return conn.execute("SELECT * FROM findings WHERE id = %s", (finding_id,)).fetchone()
 

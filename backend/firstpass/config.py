@@ -82,6 +82,11 @@ AGENT_MAX_STEPS = int(_num("AGENT_MAX_STEPS", 25))
 AGENT_MAX_TOKENS = int(_num("AGENT_MAX_TOKENS", 200_000))
 AGENT_TIMEOUT_S = _num("AGENT_TIMEOUT_S", 240)
 
+# API. POST /claims/{id}/runs starts the rule checks (`rules`) or, once it exists, the agent (`agent`).
+RUN_MODE = os.environ.get("RUN_MODE", "rules")
+# When set, every POST route needs the header X-Access-Code with this value (a demo gate, not real authentication).
+ACCESS_CODE = os.environ.get("ACCESS_CODE", "")
+
 # Deterministic rule checks (AGT-9): a treatment gap is longer than this many days; UR must decide a request within this.
 TREATMENT_GAP_DAYS = int(_num("TREATMENT_GAP_DAYS", 60))
 UR_WINDOW_DAYS = int(_num("UR_WINDOW_DAYS", 30))

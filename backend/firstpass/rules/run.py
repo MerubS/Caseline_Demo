@@ -1,11 +1,12 @@
 """Runs the rule checks for a claim and stores the results as findings (AGT-4, AGT-9, INC-4)."""
 import logging
+import time
 
 from psycopg import Connection
 
 from .. import citations, db
 from ..db.repo import audit, documents, events, findings, pages, refs, runs
-from .checks import Candidate, ClaimData, all_candidates, fingerprint
+from .checks import CHECKS, Candidate, ClaimData, fingerprint
 
 log = logging.getLogger(__name__)
 
@@ -68,12 +69,25 @@ def store(conn: Connection, claim_id: str, batch_id: str | None, run_id: str, ca
     return out
 
 
-def run_rules_in(conn: Connection, claim_id: str, batch_id: str | None = None) -> tuple[str, list[dict]]:
-    """The work of `run_rules` inside the caller's transaction. Returns the run id and the per-candidate rows."""
+def run_rules_in(conn: Connection, claim_id: str, batch_id: str | None = None,
+                 run_id: str | None = None) -> tuple[str, list[dict]]:
+    """The work of `run_rules` inside the caller's transaction. Uses `run_id` if given (see `create_rules_run`), else
+    creates the run. Returns the run id and the per-candidate rows."""
     data = load(conn, claim_id, batch_id)
-    run_id = runs.create_run(conn, claim_id, batch_id, {"type": "rules", "rules_version": RULES_VERSION})
-    rows = store(conn, claim_id, batch_id, run_id, all_candidates(data))
+    run_id = run_id or create_rules_run(conn, claim_id, batch_id)
+    cands: list[Candidate] = []
+    for check in CHECKS:  # one trace step per check (AGT-7)
+        t0 = time.perf_counter()
+        found = check(data)
+        cands += found
+        runs.add_step(conn, run_id, check.__name__,
+                      {"summary": f"{len(data.events)} events, {len(data.refs)} references"},
+                      f"{len(found)} candidate{'' if len(found) == 1 else 's'}", 0, round((time.perf_counter() - t0) * 1000))
+    t0 = time.perf_counter()
+    rows = store(conn, claim_id, batch_id, run_id, cands)
     created = sum(r["stored"] == "new" for r in rows)
+    runs.add_step(conn, run_id, "store_findings", {"summary": f"{len(rows)} candidates"},
+                  f"{created} new, {len(rows) - created} already raised", 0, round((time.perf_counter() - t0) * 1000))
     audit.log(conn, claim_id, "rules", "rules.done", "run", run_id,
               {"batch_id": batch_id, "candidates": len(rows), "created": created, "existing": len(rows) - created})
     runs.finish_run(conn, run_id, "done", 0, 0)
@@ -94,9 +108,22 @@ def newer_rules_batch(conn: Connection, claim_id: str, batch_id: str) -> str | N
     return row["id"] if row else None
 
 
-def run_rules(claim_id: str, batch_id: str | None = None) -> str:
+def create_rules_run(conn: Connection, claim_id: str, batch_id: str | None) -> str:
+    """A `running` rules run, so a caller can return its id before the work starts."""
+    return runs.create_run(conn, claim_id, batch_id, {"type": "rules", "rules_version": RULES_VERSION})
+
+
+def run_rules(claim_id: str, batch_id: str | None = None, run_id: str | None = None) -> str:
     """Runs the checks on the file as of `batch_id` (or all of it) and stores new findings. Batches run in order: a
     run for an earlier batch after a later one sees records missing that the file already has, and raises them again
-    as new findings. The CLI refuses that; callers of this function must not do it."""
-    with db.tx() as conn:
-        return run_rules_in(conn, claim_id, batch_id)[0]
+    as new findings. The CLI and the API refuse that; other callers must not do it.
+
+    With `run_id` (already committed), a failure marks that run `failed` instead of leaving it running."""
+    try:
+        with db.tx() as conn:
+            return run_rules_in(conn, claim_id, batch_id, run_id)[0]
+    except Exception:
+        if run_id:
+            with db.tx() as conn:
+                runs.finish_run(conn, run_id, "failed", 0, 0)
+        raise

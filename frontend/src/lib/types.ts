@@ -14,6 +14,8 @@ export type FindingStatus = 'pending' | 'accepted' | 'rejected' | 'unverified' |
 export interface Claim {
   id: string; title: string; claimant: string; claimNumber: string; adjNumber: string;
   injuryDate: string; bodyParts: string[]; batches: Batch[]; pagesTotal: number;
+  /** The most recent run of any type, or null before the first run. */
+  latestRunId: string | null;
 }
 export interface Batch {
   id: string; label: string; received: string; firstPage: number; lastPage: number;
